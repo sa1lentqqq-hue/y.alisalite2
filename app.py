@@ -184,6 +184,7 @@ SYSTEM_PROMPT = """Ты — Серёжа, дружелюбный и сообра
 WELCOME_TEXT = "Привет! Я Серёжа. Спроси что-нибудь или попроси включить песню."
 FALLBACK_TEXT = "Что-то нейросеть задумалась. Повтори, пожалуйста."
 NO_KEY_TEXT = "Я пока не настроен: не хватает ключа нейросети. Проверь секрет LLM_API_KEY на хостинге."
+POLLINATIONS_ERROR_TEXT = "Не получилось получить ответ от бесплатной нейросети. Попробуй ещё раз чуть позже."
 AUTH_ERROR_TEXT = "Ключ нейросети не подошёл. Проверь секрет LLM_API_KEY на хостинге."
 BAD_MODEL_TEXT = "Модель нейросети недоступна. Проверь переменную LLM_MODEL."
 RATE_LIMIT_TEXT = "Лимит бесплатной нейросети исчерпан. Попробуй чуть позже."
@@ -809,10 +810,10 @@ async def ask_llm(messages: list[dict[str, str]]) -> tuple[Optional[str], Option
             content = await asyncio.to_thread(pollinations_request)
             if content:
                 return content, None
-            return None, "no_key"
+            return None, "pollinations"
         except Exception as e:
             log.warning("Pollinations fallback failed: %s", str(e)[:200])
-            return None, "no_key"
+            return None, "pollinations"
 
     started = time.monotonic()
     last_error = "other"
@@ -869,6 +870,8 @@ async def ask_llm(messages: list[dict[str, str]]) -> tuple[Optional[str], Option
 def chat_error_text(error: Optional[str]) -> str:
     if error == "no_key":
         return NO_KEY_TEXT
+    if error == "pollinations":
+        return POLLINATIONS_ERROR_TEXT
     if error == "auth":
         return AUTH_ERROR_TEXT
     if error == "bad_model":
@@ -1092,9 +1095,6 @@ async def handle_audio_event(event_type: str, state: UserState) -> dict[str, Any
 
 
 async def handle_chat(state: UserState, user_text: str, tz_name: str) -> dict[str, Any]:
-    client = get_llm_client()
-    if client is None:
-        return make_response(NO_KEY_TEXT)
     user_message = {"role": "user", "content": user_text[:1000]}
     system_content = SYSTEM_PROMPT + "\n\n" + _time_note(tz_name)
     messages: list[dict[str, str]] = [{"role": "system", "content": system_content}]
