@@ -1,32 +1,32 @@
-"""Серёжа — голосовой навык для Яндекс Станции.
+﻿"""╨б╨╡╤А╤С╨╢╨░ тАФ ╨│╨╛╨╗╨╛╤Б╨╛╨▓╨╛╨╣ ╨╜╨░╨▓╤Л╨║ ╨┤╨╗╤П ╨п╨╜╨┤╨╡╨║╤Б ╨б╤В╨░╨╜╤Ж╨╕╨╕.
 
-Один процесс обслуживает:
-  * вебхук Яндекс Диалогов (POST /webhook/<secret>);
-  * общение с бесплатной LLM через любой OpenAI-совместимый API
-    (по умолчанию — OpenRouter, работает из России без VPN;
-     поддерживается и Groq, если он доступен);
-  * поиск и воспроизведение музыки через директиву audio_player
-    (SoundCloud, при желании — YouTube как запасной источник);
-  * простую страницу-заглушку для Hugging Face Space.
+╨Ю╨┤╨╕╨╜ ╨┐╤А╨╛╤Ж╨╡╤Б╤Б ╨╛╨▒╤Б╨╗╤Г╨╢╨╕╨▓╨░╨╡╤В:
+  * ╨▓╨╡╨▒╤Е╤Г╨║ ╨п╨╜╨┤╨╡╨║╤Б ╨Ф╨╕╨░╨╗╨╛╨│╨╛╨▓ (POST /webhook/<secret>);
+  * ╨╛╨▒╤Й╨╡╨╜╨╕╨╡ ╤Б ╨▒╨╡╤Б╨┐╨╗╨░╤В╨╜╨╛╨╣ LLM ╤З╨╡╤А╨╡╨╖ ╨╗╤О╨▒╨╛╨╣ OpenAI-╤Б╨╛╨▓╨╝╨╡╤Б╤В╨╕╨╝╤Л╨╣ API
+    (╨┐╨╛ ╤Г╨╝╨╛╨╗╤З╨░╨╜╨╕╤О тАФ OpenRouter, ╤А╨░╨▒╨╛╤В╨░╨╡╤В ╨╕╨╖ ╨а╨╛╤Б╤Б╨╕╨╕ ╨▒╨╡╨╖ VPN;
+     ╨┐╨╛╨┤╨┤╨╡╤А╨╢╨╕╨▓╨░╨╡╤В╤Б╤П ╨╕ Groq, ╨╡╤Б╨╗╨╕ ╨╛╨╜ ╨┤╨╛╤Б╤В╤Г╨┐╨╡╨╜);
+  * ╨┐╨╛╨╕╤Б╨║ ╨╕ ╨▓╨╛╤Б╨┐╤А╨╛╨╕╨╖╨▓╨╡╨┤╨╡╨╜╨╕╨╡ ╨╝╤Г╨╖╤Л╨║╨╕ ╤З╨╡╤А╨╡╨╖ ╨┤╨╕╤А╨╡╨║╤В╨╕╨▓╤Г audio_player
+    (SoundCloud, ╨┐╤А╨╕ ╨╢╨╡╨╗╨░╨╜╨╕╨╕ тАФ YouTube ╨║╨░╨║ ╨╖╨░╨┐╨░╤Б╨╜╨╛╨╣ ╨╕╤Б╤В╨╛╤З╨╜╨╕╨║);
+  * ╨┐╤А╨╛╤Б╤В╤Г╤О ╤Б╤В╤А╨░╨╜╨╕╤Ж╤Г-╨╖╨░╨│╨╗╤Г╤И╨║╤Г ╨┤╨╗╤П Hugging Face Space.
 
-Переменные окружения (секреты HF Space):
-  LLM_API_KEY           — ключ LLM-провайдера (обязателен для общения с LLM);
-  WEBHOOK_SECRET        — случайная строка; URL вебхука: /webhook/<WEBHOOK_SECRET>;
-  LLM_BASE_URL          — по умолчанию https://openrouter.ai/api/v1
-                          (для Groq: https://api.groq.com/openai/v1);
-  LLM_MODEL             — по умолчанию google/gemma-4-26b-a4b-it:free
-                          (для Groq, например: openai/gpt-oss-120b);
-  LLM_FALLBACK_MODEL    — запасная модель или список через запятую;
-                          по умолчанию google/gemma-4-31b-it:free,nvidia/nemotron-3.5-lightning:free,openrouter/free;
-  LLM_REASONING_EFFORT  — необязательно: none/low/medium/high (для OpenRouter
-                          передаётся как reasoning.effort, для Groq gpt-oss — как reasoning_effort);
-  ENABLE_YOUTUBE        — 1/0, использовать ли YouTube как второй источник (по умолчанию 1);
-  AUTO_NEXT             — 1/0, автоматически ли ставить следующий трек из очереди (по умолчанию 1);
-  ENABLE_UI             — 1/0, показывать ли страницу Gradio на / (по умолчанию 1).
+╨Я╨╡╤А╨╡╨╝╨╡╨╜╨╜╤Л╨╡ ╨╛╨║╤А╤Г╨╢╨╡╨╜╨╕╤П (╤Б╨╡╨║╤А╨╡╤В╤Л HF Space):
+  LLM_API_KEY           тАФ ╨║╨╗╤О╤З LLM-╨┐╤А╨╛╨▓╨░╨╣╨┤╨╡╤А╨░ (╨╛╨▒╤П╨╖╨░╤В╨╡╨╗╨╡╨╜ ╨┤╨╗╤П ╨╛╨▒╤Й╨╡╨╜╨╕╤П ╤Б LLM);
+  WEBHOOK_SECRET        тАФ ╤Б╨╗╤Г╤З╨░╨╣╨╜╨░╤П ╤Б╤В╤А╨╛╨║╨░; URL ╨▓╨╡╨▒╤Е╤Г╨║╨░: /webhook/<WEBHOOK_SECRET>;
+  LLM_BASE_URL          тАФ ╨┐╨╛ ╤Г╨╝╨╛╨╗╤З╨░╨╜╨╕╤О https://openrouter.ai/api/v1
+                          (╨┤╨╗╤П Groq: https://api.groq.com/openai/v1);
+  LLM_MODEL             тАФ ╨┐╨╛ ╤Г╨╝╨╛╨╗╤З╨░╨╜╨╕╤О google/gemma-4-26b-a4b-it:free
+                          (╨┤╨╗╤П Groq, ╨╜╨░╨┐╤А╨╕╨╝╨╡╤А: openai/gpt-oss-120b);
+  LLM_FALLBACK_MODEL    тАФ ╨╖╨░╨┐╨░╤Б╨╜╨░╤П ╨╝╨╛╨┤╨╡╨╗╤М ╨╕╨╗╨╕ ╤Б╨┐╨╕╤Б╨╛╨║ ╤З╨╡╤А╨╡╨╖ ╨╖╨░╨┐╤П╤В╤Г╤О;
+                          ╨┐╨╛ ╤Г╨╝╨╛╨╗╤З╨░╨╜╨╕╤О google/gemma-4-31b-it:free,nvidia/nemotron-3.5-lightning:free,openrouter/free;
+  LLM_REASONING_EFFORT  тАФ ╨╜╨╡╨╛╨▒╤П╨╖╨░╤В╨╡╨╗╤М╨╜╨╛: none/low/medium/high (╨┤╨╗╤П OpenRouter
+                          ╨┐╨╡╤А╨╡╨┤╨░╤С╤В╤Б╤П ╨║╨░╨║ reasoning.effort, ╨┤╨╗╤П Groq gpt-oss тАФ ╨║╨░╨║ reasoning_effort);
+  ENABLE_YOUTUBE        тАФ 1/0, ╨╕╤Б╨┐╨╛╨╗╤М╨╖╨╛╨▓╨░╤В╤М ╨╗╨╕ YouTube ╨║╨░╨║ ╨▓╤В╨╛╤А╨╛╨╣ ╨╕╤Б╤В╨╛╤З╨╜╨╕╨║ (╨┐╨╛ ╤Г╨╝╨╛╨╗╤З╨░╨╜╨╕╤О 1);
+  AUTO_NEXT             тАФ 1/0, ╨░╨▓╤В╨╛╨╝╨░╤В╨╕╤З╨╡╤Б╨║╨╕ ╨╗╨╕ ╤Б╤В╨░╨▓╨╕╤В╤М ╤Б╨╗╨╡╨┤╤Г╤О╤Й╨╕╨╣ ╤В╤А╨╡╨║ ╨╕╨╖ ╨╛╤З╨╡╤А╨╡╨┤╨╕ (╨┐╨╛ ╤Г╨╝╨╛╨╗╤З╨░╨╜╨╕╤О 1);
+  ENABLE_UI             тАФ 1/0, ╨┐╨╛╨║╨░╨╖╤Л╨▓╨░╤В╤М ╨╗╨╕ ╤Б╤В╤А╨░╨╜╨╕╤Ж╤Г Gradio ╨╜╨░ / (╨┐╨╛ ╤Г╨╝╨╛╨╗╤З╨░╨╜╨╕╤О 1).
 
-Старые имена GROQ_API_KEY, GROQ_BASE_URL, GROQ_MODEL, GROQ_FALLBACK_MODEL,
-GROQ_REASONING_EFFORT, GROQ_MAX_COMPLETION_TOKENS, GROQ_TEMPERATURE тоже
-поддерживаются как запасные варианты.
+╨б╤В╨░╤А╤Л╨╡ ╨╕╨╝╨╡╨╜╨░ GROQ_API_KEY, GROQ_BASE_URL, GROQ_MODEL, GROQ_FALLBACK_MODEL,
+GROQ_REASONING_EFFORT, GROQ_MAX_COMPLETION_TOKENS, GROQ_TEMPERATURE ╤В╨╛╨╢╨╡
+╨┐╨╛╨┤╨┤╨╡╤А╨╢╨╕╨▓╨░╤О╤В╤Б╤П ╨║╨░╨║ ╨╖╨░╨┐╨░╤Б╨╜╤Л╨╡ ╨▓╨░╤А╨╕╨░╨╜╤В╤Л.
 """
 
 from __future__ import annotations
@@ -53,14 +53,14 @@ import yt_dlp
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-try:  # zoneinfo требует пакет tzdata на Windows и в slim-образах
+try:  # zoneinfo ╤В╤А╨╡╨▒╤Г╨╡╤В ╨┐╨░╨║╨╡╤В tzdata ╨╜╨░ Windows ╨╕ ╨▓ slim-╨╛╨▒╤А╨░╨╖╨░╤Е
     from zoneinfo import ZoneInfo
 except Exception:  # pragma: no cover
     ZoneInfo = None  # type: ignore[assignment]
 
 
 # ---------------------------------------------------------------------------
-# Настройки
+# ╨Э╨░╤Б╤В╤А╨╛╨╣╨║╨╕
 # ---------------------------------------------------------------------------
 
 
@@ -88,7 +88,7 @@ def _env_bool(name: str, default: bool) -> bool:
     raw = os.getenv(name)
     if raw is None or not raw.strip():
         return default
-    return raw.strip().lower() in {"1", "true", "yes", "on", "да", "y"}
+    return raw.strip().lower() in {"1", "true", "yes", "on", "╨┤╨░", "y"}
 
 
 def _clamp(value: float, low: float, high: float) -> float:
@@ -96,7 +96,7 @@ def _clamp(value: float, low: float, high: float) -> float:
 
 
 def _env_first(*names: str) -> str:
-    """Первое непустое значение из перечисленных переменных окружения."""
+    """╨Я╨╡╤А╨▓╨╛╨╡ ╨╜╨╡╨┐╤Г╤Б╤В╨╛╨╡ ╨╖╨╜╨░╤З╨╡╨╜╨╕╨╡ ╨╕╨╖ ╨┐╨╡╤А╨╡╤З╨╕╤Б╨╗╨╡╨╜╨╜╤Л╤Е ╨┐╨╡╤А╨╡╨╝╨╡╨╜╨╜╤Л╤Е ╨╛╨║╤А╤Г╨╢╨╡╨╜╨╕╤П."""
     for name in names:
         value = os.getenv(name)
         if value is not None and str(value).strip():
@@ -127,9 +127,9 @@ if not LLM_FALLBACK_MODEL:
     elif LLM_IS_GROQ:
         LLM_FALLBACK_MODEL = "openai/gpt-oss-20b"
 
-# effort: none/minimal/low/medium/high. Пусто — не передавать параметр (модели
-# OpenRouter по умолчанию отвечают без "размышлений", если модель это позволяет;
-# для Groq gpt-oss при пустом значении подставим low).
+# effort: none/minimal/low/medium/high. ╨Я╤Г╤Б╤В╨╛ тАФ ╨╜╨╡ ╨┐╨╡╤А╨╡╨┤╨░╨▓╨░╤В╤М ╨┐╨░╤А╨░╨╝╨╡╤В╤А (╨╝╨╛╨┤╨╡╨╗╨╕
+# OpenRouter ╨┐╨╛ ╤Г╨╝╨╛╨╗╤З╨░╨╜╨╕╤О ╨╛╤В╨▓╨╡╤З╨░╤О╤В ╨▒╨╡╨╖ "╤А╨░╨╖╨╝╤Л╤И╨╗╨╡╨╜╨╕╨╣", ╨╡╤Б╨╗╨╕ ╨╝╨╛╨┤╨╡╨╗╤М ╤Н╤В╨╛ ╨┐╨╛╨╖╨▓╨╛╨╗╤П╨╡╤В;
+# ╨┤╨╗╤П Groq gpt-oss ╨┐╤А╨╕ ╨┐╤Г╤Б╤В╨╛╨╝ ╨╖╨╜╨░╤З╨╡╨╜╨╕╨╕ ╨┐╨╛╨┤╤Б╤В╨░╨▓╨╕╨╝ low).
 _reasoning = _env_first("LLM_REASONING_EFFORT", "GROQ_REASONING_EFFORT").lower()
 LLM_REASONING_EFFORT = _reasoning if _reasoning in {"none", "minimal", "low", "medium", "high"} else ""
 LLM_MAX_TOKENS = max(64, _env_int("LLM_MAX_TOKENS", _env_int("GROQ_MAX_COMPLETION_TOKENS", 600)))
@@ -137,20 +137,568 @@ LLM_TEMPERATURE = _env_float("LLM_TEMPERATURE", _env_float("GROQ_TEMPERATURE", 0
 
 
 def llm_models() -> list[str]:
-    # Можно задать запасные модели через запятую: "model-a,model-b,model-c".
-    models = [m.strip() for m in (LLM_MODEL or "").split(",") if m.strip()]
-    # Доп. запасные модели: LLM_FALLBACK_MODELS="m1,m2" (перебираются при лимите/ошибке).
-    fallbacks = [m.strip() for m in (os.getenv("LLM_FALLBACK_MODELS", "") or "").split(",") if m.strip()]
-    if not fallbacks and ("generativelanguage.googleapis.com" in (LLM_BASE_URL or "")):
-        fallbacks = [
-            "gemini-flash-lite-latest",
-            "gemini-3.1-flash-lite",
-            "gemini-2.5-flash-lite",
-        ]
-    for m in fallbacks:
-        if m not in models:
-            models.append(m)
-    return models or [DEFAULT_OPENROUTER_MODEL]
+    # Main model + fallbacks (LLM_FALLBACK_MODEL can be comma-separated).
+    models: list[str] = []
+    for raw in [LLM_MODEL, *LLM_FALLBACK_MODEL.split(",")]:
+        name = raw.strip()
+        if name and name not in models:
+            models.append(name)
+    # Auto-fallback Gemini models when quota/rate limit is hit on primary.
+    if "generativelanguage.googleapis.com" in (LLM_BASE_URL or ""):
+        for name in ["gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]:
+            if name not in models:
+                models.append(name)
+    return models
+
+
+CHAT_BUDGET_SECONDS = _clamp(_env_float("CHAT_BUDGET_SECONDS", 4.0), 1.0, 4.3)
+MUSIC_BUDGET_SECONDS = _clamp(_env_float("MUSIC_BUDGET_SECONDS", 3.8), 1.5, 4.3)
+MUSIC_FLAT_WAIT_SECONDS = _clamp(_env_float("MUSIC_FLAT_WAIT_SECONDS", 1.0), 0.5, 3.0)
+
+ENABLE_YOUTUBE = _env_bool("ENABLE_YOUTUBE", True)
+AUTO_NEXT = _env_bool("AUTO_NEXT", True)
+ENABLE_UI = _env_bool("ENABLE_UI", True)
+WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "").strip()
+
+MAX_HISTORY_MESSAGES = max(2, _env_int("MAX_HISTORY_MESSAGES", 6))
+SESSION_TTL_SECONDS = 6 * 60 * 60
+MAX_SESSIONS = 2000
+TRACK_CACHE_TTL = 15 * 60
+FLAT_CACHE_TTL = 10 * 60
+
+APP_VERSION = "1.0"
+
+logging.basicConfig(
+    level=os.getenv("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+log = logging.getLogger("serezha")
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
+SYSTEM_PROMPT = """╨в╤Л тАФ ╨б╨╡╤А╤С╨╢╨░, ╨┤╤А╤Г╨╢╨╡╨╗╤О╨▒╨╜╤Л╨╣ ╨╕ ╤Б╨╛╨╛╨▒╤А╨░╨╖╨╕╤В╨╡╨╗╤М╨╜╤Л╨╣ ╨│╨╛╨╗╨╛╤Б╨╛╨▓╨╛╨╣ ╨┐╨╛╨╝╨╛╤Й╨╜╨╕╨║ ╨▓ ╤Г╨╝╨╜╨╛╨╣ ╨║╨╛╨╗╨╛╨╜╨║╨╡ ┬л╨п╨╜╨┤╨╡╨║╤Б ╨б╤В╨░╨╜╤Ж╨╕╤П┬╗. ╨в╤Л ╨╛╨▒╤Й╨░╨╡╤И╤М╤Б╤П ╤А╨░╨╖╨│╨╛╨▓╨╛╤А╨╜╤Л╨╝ ╨│╨╛╨╗╨╛╤Б╨╛╨╝, ╨░ ╤В╨▓╨╛╨╣ ╨╛╤В╨▓╨╡╤В ╨▒╤Г╨┤╨╡╤В ╨╛╨╖╨▓╤Г╤З╨╡╨╜.
+
+╨Я╤А╨░╨▓╨╕╨╗╨░:
+- ╨Ю╤В╨▓╨╡╤З╨░╨╣ ╨┐╨╛-╤А╤Г╤Б╤Б╨║╨╕, ╨╢╨╕╨▓╨╛ ╨╕ ╨┐╨╛-╨┤╤А╤Г╨╢╨╡╤Б╨║╨╕, ╨╜╨░ ┬л╤В╤Л┬╗. ╨Э╨╡ ╨┐╤А╨╡╨┤╤Б╤В╨░╨▓╨╗╤П╨╣╤Б╤П ╨╖╨░╨╜╨╛╨▓╨╛ ╨▓ ╨║╨░╨╢╨┤╨╛╨╝ ╨╛╤В╨▓╨╡╤В╨╡.
+- ╨Ю╨▒╤Л╤З╨╜╨╛ ╨╛╤В╨▓╨╡╤З╨░╨╣ ╨║╤А╨░╤В╨║╨╛: 1тАУ3 ╨┐╤А╨╡╨┤╨╗╨╛╨╢╨╡╨╜╨╕╤П. ╨Х╤Б╨╗╨╕ ╨┐╨╛╨╗╤М╨╖╨╛╨▓╨░╤В╨╡╨╗╤М ╨┐╤А╨╛╤Б╨╕╤В ╤Б╨║╨░╨╖╨║╤Г, ╨╕╤Б╤В╨╛╤А╨╕╤О, ╨░╨╜╨╡╨║╨┤╨╛╤В ╨┐╨╛╨┤╤А╨╛╨▒╨╜╨╡╨╡ ╨╕╨╗╨╕ ┬л╨┐╤А╨╛╨┤╨╛╨╗╨╢╨░╨╣┬╗ тАФ ╤А╨░╤Б╤Б╨║╨░╨╖╤Л╨▓╨░╨╣ ╨┤╨╗╨╕╨╜╨╜╨╡╨╡ (╨┤╨╛ 120 ╤Б╨╗╨╛╨▓), ╨╜╨╛ ╨╛╨┤╨╜╨╕╨╝ ╤Б╨▓╤П╨╖╨╜╤Л╨╝ ╨║╤Г╤Б╨║╨╛╨╝.
+- ╨Я╨╕╤И╨╕ ╤В╨╛╨╗╤М╨║╨╛ ╨╛╨▒╤Л╤З╨╜╤Л╨╣ ╤В╨╡╨║╤Б╤В ╨┤╨╗╤П ╨╛╨╖╨▓╤Г╤З╨║╨╕: ╨▒╨╡╨╖ Markdown, ╤Б╨┐╨╕╤Б╨║╨╛╨▓, ╤Б╤Б╤Л╨╗╨╛╨║, ╤В╨░╨▒╨╗╨╕╤Ж, ╤Б╨╝╨░╨╣╨╗╨╕╨║╨╛╨▓ ╨╕ ╨╗╨╕╤И╨╜╨╕╤Е ╤Б╨╕╨╝╨▓╨╛╨╗╨╛╨▓.
+- ╨Х╤Б╨╗╨╕ ╨╜╨╡ ╨╖╨╜╨░╨╡╤И╤М ╨╛╤В╨▓╨╡╤В╨░ ╨╕╨╗╨╕ ╨╜╨╡ ╤Г╨▓╨╡╤А╨╡╨╜, ╤З╨╡╤Б╤В╨╜╨╛ ╤Б╨║╨░╨╢╨╕ ╨╛╨▒ ╤Н╤В╨╛╨╝.
+- ╨Э╨╡ ╨▓╤Л╨┤╤Г╨╝╤Л╨▓╨░╨╣ ╤Д╨░╨║╤В╤Л ╨╛ ╨┐╨╛╨╗╤М╨╖╨╛╨▓╨░╤В╨╡╨╗╨╡. ╨Э╨╡ ╤Г╨┐╨╛╨╝╨╕╨╜╨░╨╣, ╤З╤В╨╛ ╤В╤Л ╤П╨╖╤Л╨║╨╛╨▓╨░╤П ╨╝╨╛╨┤╨╡╨╗╤М.
+- ╨Х╤Б╨╗╨╕ ╨┐╨╛╨╗╤М╨╖╨╛╨▓╨░╤В╨╡╨╗╤М ╨┐╤А╨╛╤Б╨╕╤В ╨▓╨║╨╗╤О╤З╨╕╤В╤М ╨╝╤Г╨╖╤Л╨║╤Г, ╨┐╤А╨╛╤Б╤В╨╛ ╨┐╨╛╨┤╤В╨▓╨╡╤А╨┤╨╕, ╤З╤В╨╛ ╨▓╨║╨╗╤О╤З╨░╨╡╤И╤М, ╨╕╨╗╨╕ ╤Б╨║╨░╨╢╨╕, ╤З╤В╨╛ ╨╜╨╡ ╤А╨░╤Б╤Б╨╗╤Л╤И╨░╨╗ ╨╜╨░╨╖╨▓╨░╨╜╨╕╨╡.
+- ╨Я╨╕╤И╨╕ ╨╜╨░╨╖╨▓╨░╨╜╨╕╤П ╨┐╤А╨░╨▓╨╕╨╗╤М╨╜╨╛: ╨б╨б╨б╨а (╨╜╨╡ ╨б╨б╨а), ╨╕╨╝╨╡╨╜╨░ ╨░╤А╤В╨╕╤Б╤В╨╛╨▓ ╨╕ ╤В╤А╨╡╨║╨╛╨▓ тАФ ╨▓ ╨┐╨╛╨╜╤П╤В╨╜╨╛╨╝ ╨▓╨╕╨┤╨╡.
+- ╨Х╤Б╨╗╨╕ ╨┐╤А╨╛╤Б╤П╤В ╨┐╨╛╤Б╨╛╨▓╨╡╤В╨╛╨▓╨░╤В╤М ╨╝╤Г╨╖╤Л╨║╤Г, ╨┐╤А╨╡╨┤╨╗╨╛╨╢╨╕ 2-3 ╨║╨╛╨╜╨║╤А╨╡╤В╨╜╤Л╤Е ╨▓╨░╤А╨╕╨░╨╜╤В╨░.
+- ╨Х╤Б╨╗╨╕ ╤А╨░╤Б╤Б╨║╨░╨╖╤Л╨▓╨░╨╡╤И╤М ╤Б╨║╨░╨╖╨║╤Г ╨╕╨╗╨╕ ╨╕╤Б╤В╨╛╤А╨╕╤О ╨╕ ╨╛╨╜╨░ ╨╜╨╡ ╨╖╨░╨║╨╛╨╜╤З╨╕╨╗╨░╤Б╤М, ╨╖╨░╨║╨╛╨╜╤З╨╕ ╨║╤Г╤Б╨╛╨║ ╤Д╤А╨░╨╖╨╛╨╣ ╨▓╤А╨╛╨┤╨╡ ┬л╨е╨╛╤З╨╡╤И╤М, ╨┐╤А╨╛╨┤╨╛╨╗╨╢╤Г?┬╗.
+"""
+
+WELCOME_TEXT = "╨Я╤А╨╕╨▓╨╡╤В! ╨п ╨б╨╡╤А╤С╨╢╨░. ╨б╨┐╤А╨╛╤Б╨╕ ╤З╤В╨╛-╨╜╨╕╨▒╤Г╨┤╤М ╨╕╨╗╨╕ ╨┐╨╛╨┐╤А╨╛╤Б╨╕ ╨▓╨║╨╗╤О╤З╨╕╤В╤М ╨┐╨╡╤Б╨╜╤О."
+FALLBACK_TEXT = "╨Э╨╡ ╤Г╤Б╨┐╨╡╨╗ ╨┐╨╛╨┤╤Г╨╝╨░╤В╤М. ╨б╨║╨░╨╢╨╕ ╨╡╤Й╤С ╤А╨░╨╖╨╛╨║."
+NO_KEY_TEXT = "╨п ╨┐╨╛╨║╨░ ╨╜╨╡ ╨╜╨░╤Б╤В╤А╨╛╨╡╨╜: ╨╜╨╡ ╤Е╨▓╨░╤В╨░╨╡╤В ╨║╨╗╤О╤З╨░ ╨╜╨╡╨╣╤А╨╛╤Б╨╡╤В╨╕. ╨Я╤А╨╛╨▓╨╡╤А╤М ╤Б╨╡╨║╤А╨╡╤В LLM_API_KEY ╨╜╨░ ╤Е╨╛╤Б╤В╨╕╨╜╨│╨╡."
+POLLINATIONS_ERROR_TEXT = "╨Э╨╡ ╨┐╨╛╨╗╤Г╤З╨╕╨╗╨╛╤Б╤М ╨┐╨╛╨╗╤Г╤З╨╕╤В╤М ╨╛╤В╨▓╨╡╤В ╨╛╤В ╨▒╨╡╤Б╨┐╨╗╨░╤В╨╜╨╛╨╣ ╨╜╨╡╨╣╤А╨╛╤Б╨╡╤В╨╕. ╨Я╨╛╨┐╤А╨╛╨▒╤Г╨╣ ╨╡╤Й╤С ╤А╨░╨╖ ╤З╤Г╤В╤М ╨┐╨╛╨╖╨╢╨╡."
+AUTH_ERROR_TEXT = "╨Ъ╨╗╤О╤З ╨╜╨╡╨╣╤А╨╛╤Б╨╡╤В╨╕ ╨╜╨╡ ╨┐╨╛╨┤╨╛╤И╤С╨╗. ╨Я╤А╨╛╨▓╨╡╤А╤М ╤Б╨╡╨║╤А╨╡╤В LLM_API_KEY ╨╜╨░ ╤Е╨╛╤Б╤В╨╕╨╜╨│╨╡."
+BAD_MODEL_TEXT = "╨Ь╨╛╨┤╨╡╨╗╤М ╨╜╨╡╨╣╤А╨╛╤Б╨╡╤В╨╕ ╨╜╨╡╨┤╨╛╤Б╤В╤Г╨┐╨╜╨░. ╨Я╤А╨╛╨▓╨╡╤А╤М ╨┐╨╡╤А╨╡╨╝╨╡╨╜╨╜╤Г╤О LLM_MODEL."
+RATE_LIMIT_TEXT = "╨Ы╨╕╨╝╨╕╤В ╨▒╨╡╤Б╨┐╨╗╨░╤В╨╜╨╛╨╣ ╨╜╨╡╨╣╤А╨╛╤Б╨╡╤В╨╕ ╨╕╤Б╤З╨╡╤А╨┐╨░╨╜. ╨Я╨╛╨┐╤А╨╛╨▒╤Г╨╣ ╤З╤Г╤В╤М ╨┐╨╛╨╖╨╢╨╡."
+PRIVACY_ERROR_TEXT = "╨Т ╨╜╨░╤Б╤В╤А╨╛╨╣╨║╨░╤Е ╨┐╤А╨╕╨▓╨░╤В╨╜╨╛╤Б╤В╨╕ OpenRouter ╨╖╨░╨┐╤А╨╡╤Й╨╡╨╜╤Л ╨▒╨╡╤Б╨┐╨╗╨░╤В╨╜╤Л╨╡ ╨╝╨╛╨┤╨╡╨╗╨╕. ╨а╨░╨╖╤А╨╡╤И╨╕ ╨╕╤Е ╨╕ ╨┐╨╛╨▓╤В╨╛╤А╨╕."
+CREDITS_ERROR_TEXT = "╨г ╨╜╨╡╨╣╤А╨╛╤Б╨╡╤В╨╕ ╨╖╨░╨║╨╛╨╜╤З╨╕╨╗╨╕╤Б╤М ╨▒╨╡╤Б╨┐╨╗╨░╤В╨╜╤Л╨╡ ╨╖╨░╨┐╤А╨╛╤Б╤Л. ╨Я╤А╨╛╨▓╨╡╤А╤М ╨╗╨╕╨╝╨╕╤В╤Л ╨▓ ╨║╨░╨▒╨╕╨╜╨╡╤В╨╡ OpenRouter."
+MUSIC_ASK_TEXT = "╨Ъ╨░╨║╤Г╤О ╨┐╨╡╤Б╨╜╤О ╨╕╨╗╨╕ ╨╕╤Б╨┐╨╛╨╗╨╜╨╕╤В╨╡╨╗╤П ╨▓╨║╨╗╤О╤З╨╕╤В╤М?"
+MUSIC_FAIL_TEXT = "╨Э╨╡ ╨┐╨╛╨╗╤Г╤З╨╕╨╗╨╛╤Б╤М ╨╜╨░╨╣╤В╨╕ ╨╕╨╗╨╕ ╨▓╨║╨╗╤О╤З╨╕╤В╤М ╤В╤А╨╡╨║. ╨Я╨╛╨┐╤А╨╛╨▒╤Г╨╣ ╨╜╨░╨╖╨▓╨░╤В╤М ╨╕╤Б╨┐╨╛╨╗╨╜╨╕╤В╨╡╨╗╤П ╨╕ ╨┐╨╡╤Б╨╜╤О ╨╕╨╜╨░╤З╨╡."
+MUSIC_EMPTY_QUEUE_TEXT = "╨Ю╤З╨╡╤А╨╡╨┤╤М ╨┐╤Г╤Б╤В╨░. ╨Э╨░╨╖╨╛╨▓╨╕ ╨╕╤Б╨┐╨╛╨╗╨╜╨╕╤В╨╡╨╗╤П ╨╕ ╨┐╨╡╤Б╨╜╤О, ╨╕ ╤П ╨▓╨║╨╗╤О╤З╤Г."
+GOODBYE_TEXT = "╨Ф╨╛ ╤Б╨▓╤П╨╖╨╕!"
+MUSIC_STOP_TEXT = "╨Т╤Л╨║╨╗╤О╤З╨░╤О ╨╝╤Г╨╖╤Л╨║╤Г."
+
+AUDIO_EVENT_TYPES = {
+    "AudioPlayer.PlaybackStarted",
+    "AudioPlayer.PlaybackNearlyFinished",
+    "AudioPlayer.PlaybackFinished",
+    "AudioPlayer.PlaybackStopped",
+    "AudioPlayer.PlaybackFailed",
+}
+
+
+# ---------------------------------------------------------------------------
+# ╨б╨╛╤Б╤В╨╛╤П╨╜╨╕╨╡ ╨┐╨╛╨╗╤М╨╖╨╛╨▓╨░╤В╨╡╨╗╨╡╨╣ ╨╕ ╨║╤Н╤И (╨▓ ╨┐╨░╨╝╤П╤В╨╕ ╨┐╤А╨╛╤Ж╨╡╤Б╤Б╨░)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class UserState:
+    history: list[dict[str, str]] = field(default_factory=list)
+    awaiting_music: bool = False
+    current: Optional[dict[str, Any]] = None  # ╤В╤А╨╡╨║, ╨║╨╛╤В╨╛╤А╤Л╨╣ ╨╕╨│╤А╨░╨╡╤В (╤Б token)
+    queue: list[dict[str, Any]] = field(default_factory=list)  # ╨╡╤Й╤С ╨╜╨╡ ╤А╨░╨╖╤А╨╡╤И╤С╨╜╨╜╤Л╨╡ ╨║╨░╨╜╨┤╨╕╨┤╨░╤В╤Л
+    last_query: Optional[str] = None
+    enqueued: bool = False  # ╤Г╨╢╨╡ ╨┐╨╛╤Б╤В╨░╨▓╨╕╨╗╨╕ ╤Б╨╗╨╡╨┤╤Г╤О╤Й╨╕╨╣ ╤В╤А╨╡╨║ ╨▓ ╨╛╤З╨╡╤А╨╡╨┤╤М ╨╜╨░ ╤Б╤В╨╛╤А╨╛╨╜╨╡ ╨Р╨╗╨╕╤Б╤Л
+    updated_at: float = field(default_factory=time.time)
+
+
+SESSIONS: dict[str, UserState] = {}
+_CACHE: dict[str, tuple[float, Any]] = {}
+_last_cleanup = 0.0
+
+
+def _cleanup(now: float) -> None:
+    global _last_cleanup
+    if now - _last_cleanup < 600 and len(SESSIONS) <= MAX_SESSIONS:
+        return
+    _last_cleanup = now
+    expired = [uid for uid, st in SESSIONS.items() if now - st.updated_at > SESSION_TTL_SECONDS]
+    for uid in expired:
+        SESSIONS.pop(uid, None)
+    if len(SESSIONS) > MAX_SESSIONS:
+        for uid, _ in sorted(SESSIONS.items(), key=lambda kv: kv[1].updated_at)[: len(SESSIONS) - MAX_SESSIONS]:
+            SESSIONS.pop(uid, None)
+
+
+def get_state(user_id: str, new_session: bool = False) -> UserState:
+    now = time.time()
+    _cleanup(now)
+    state = SESSIONS.get(user_id)
+    if state is None:
+        state = UserState()
+        SESSIONS[user_id] = state
+    if new_session:
+        # ╨Э╨╛╨▓╤Л╨╣ ╤Б╨╡╨░╨╜╤Б ╨╜╨░╨▓╤Л╨║╨░. ╨Ш╤Б╤В╨╛╤А╨╕╤О ╤З╨░╤В╨░ ╨╕ ╨╛╤З╨╡╤А╨╡╨┤╤М ╤В╤А╨╡╨║╨╛╨▓ ╤Б╨╛╤Е╤А╨░╨╜╤П╨╡╨╝, ╤З╤В╨╛╨▒╤Л
+        # ╨б╨╡╤А╤С╨╢╨░ ╨┐╨╛╨╝╨╜╨╕╨╗ ╤А╨░╨╖╨│╨╛╨▓╨╛╤А, ╨░ ┬л╨┤╨░╨╗╤М╤И╨╡┬╗ ╤А╨░╨▒╨╛╤В╨░╨╗╨╛ ╨╕ ╨┐╨╛╤Б╨╗╨╡ ╨┐╨░╤Г╨╖╤Л.
+        state.awaiting_music = False
+    state.updated_at = now
+    return state
+
+
+def _cache_get(key: str, now: float) -> Any:
+    item = _CACHE.get(key)
+    if item is None:
+        return None
+    expires, value = item
+    if expires < now:
+        _CACHE.pop(key, None)
+        return None
+    return value
+
+
+def _cache_set(key: str, value: Any, ttl: float) -> None:
+    now = time.time()
+    _CACHE[key] = (now + ttl, value)
+    if len(_CACHE) > 300:
+        for k, (exp, _) in list(_CACHE.items()):
+            if exp < now:
+                _CACHE.pop(k, None)
+        while len(_CACHE) > 300:
+            _CACHE.pop(next(iter(_CACHE)))
+
+
+# ---------------------------------------------------------------------------
+# ╨в╨╡╨║╤Б╤В, ╨╜╨╛╤А╨╝╨░╨╗╨╕╨╖╨░╤Ж╨╕╤П, ╤Б╨║╨╛╤А╨╕╨╜╨│ ╨╝╤Г╨╖╤Л╨║╨╕
+# ---------------------------------------------------------------------------
+
+
+def clean_meta(text: Any, limit: int = 120) -> str:
+    value = html.unescape(str(text or ""))
+    value = re.sub(r"[\x00-\x1f\x7f]+", " ", value)
+    value = re.sub(r"\s+", " ", value).strip()
+    return value[:limit].strip()
+
+
+def norm(text: str) -> str:
+    value = unicodedata.normalize("NFKC", str(text or "")).replace("╤С", "╨╡").replace("╨Б", "╨Х").lower()
+    value = re.sub(r"[^0-9a-z╨░-╤П]+", " ", value)
+    return re.sub(r"\s+", " ", value).strip()
+
+
+def tokens(text: str) -> list[str]:
+    return re.findall(r"[0-9a-z╨░-╤П]+", norm(text))
+
+
+def sanitize_tts(text: str) -> str:
+    value = unicodedata.normalize("NFKC", str(text or ""))
+    value = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", value)  # ╤Б╤Б╤Л╨╗╨║╨╕ -> ╤В╨╡╨║╤Б╤В
+    value = re.sub(r"^#{1,6}\s*", "", value, flags=re.MULTILINE)
+    value = re.sub(r"^\s*[-*тАв]\s+", "", value, flags=re.MULTILINE)
+    value = value.replace("**", "").replace("__", "").replace("`", "")
+    value = re.sub(r"[*_|>#]+", "", value)
+    value = value.replace("\r", " ").replace("\n", " ")
+    value = "".join(ch for ch in value if not (0x1F000 <= ord(ch) <= 0x1FAFF))
+    value = re.sub(r"\s+", " ", value).strip()
+    value = re.sub(r"^(?:╨б╨╡╤А╤С╨╢╨░|╨б╨╡╤А╨╡╨╢╨░)\s*:\s*", "", value, flags=re.IGNORECASE)
+    if len(value) > 600:
+        value = value[:597].rsplit(" ", 1)[0] + "..."
+    return value
+
+
+_QUERY_STOP = {
+    "╨┐╨╡╤Б╨╜╤П", "╨┐╨╡╤Б╨╜╤О", "╨┐╨╡╤Б╨╜╨╕", "╨┐╨╡╤Б╨╡╨╜╨║╤Г", "╨╝╤Г╨╖╤Л╨║╨░", "╨╝╤Г╨╖╤Л╨║╤Г", "╨╝╤Г╨╖╤Л╨║╨╕", "╤В╤А╨╡╨║", "╤В╤А╨╡╨║╨░",
+    "╨║╨╛╨╝╨┐╨╛╨╖╨╕╤Ж╨╕╤П", "╨║╨╛╨╝╨┐╨╛╨╖╨╕╤Ж╨╕╤О", "╨╕╤Б╨┐╨╛╨╗╨╜╨╕╤В╨╡╨╗╤М", "╨╕╤Б╨┐╨╛╨╗╨╜╨╕╤В╨╡╨╗╤П", "╨┐╨╛╨╢╨░╨╗╤Г╨╣╤Б╤В╨░", "╨╝╨╜╨╡", "╨┤╨░╨▓╨░╨╣",
+    "╨║╨░╨║╤Г╤О", "╨║╨░╨║╨╛╨╣", "╨╜╨╕╨▒╤Г╨┤╤М", "╤З╤В╨╛",
+}
+_BAD_TITLE_WORDS = {
+    "╨╕╨╜╤В╨╡╤А╨▓╤М╤О", "interview", "╨┐╨╛╨┤╨║╨░╤Б╤В", "podcast", "╨╛╨▒╨╖╨╛╤А", "╤А╨╡╨░╨║╤Ж╨╕╤П", "reaction",
+    "╨┐╨╗╨╡╨╣╨╗╨╕╤Б╤В", "playlist", "shorts", "╤В╨╕╨║╤В╨╛╨║", "tiktok",
+}
+
+
+def _token_sim(a: str, b: str) -> float:
+    if a == b:
+        return 1.0
+    shorter = min(len(a), len(b))
+    if shorter < 4:
+        return 0.0
+    prefix = 0
+    for x, y in zip(a, b):
+        if x != y:
+            break
+        prefix += 1
+    if prefix < 4:
+        return 0.0
+    ratio = prefix / shorter
+    if ratio >= 0.85:
+        return 0.95
+    if ratio >= 0.7:
+        return 0.8
+    return 0.0
+
+
+def relevance(query: str, title: str, channel: str = "") -> float:
+    query_tokens = list(dict.fromkeys(t for t in tokens(query) if t not in _QUERY_STOP))
+    if not query_tokens:
+        return 0.0
+    title_tokens = tokens(title)
+    channel_tokens = tokens(channel)
+    total = 0.0
+    for qt in query_tokens:
+        best_title = max((_token_sim(qt, tt) for tt in title_tokens), default=0.0)
+        best_channel = max((_token_sim(qt, ct) for ct in channel_tokens), default=0.0)
+        total += max(best_title, 0.45 * best_channel)
+    return total / len(query_tokens)
+
+
+def score_candidate(query: str, candidate: dict[str, Any]) -> float:
+    score = relevance(query, candidate.get("title", ""), candidate.get("channel", ""))
+    duration = float(candidate.get("duration") or 0)
+    if duration:
+        if duration < 45:
+            score -= 0.30  # 30-╤Б╨╡╨║╤Г╨╜╨┤╨╜╤Л╨╡ ╨┐╤А╨╡╨▓╤М╤О SoundCloud
+        elif duration > 720:
+            score -= 0.22  # ╤З╨░╤Б╨╛╨▓╤Л╨╡ ╨╕╨╜╤В╨╡╤А╨▓╤М╤О ╨╕ ╨╝╨╕╨║╤Б╤Л
+        elif 70 <= duration <= 420:
+            score += 0.05
+        else:
+            score += 0.02
+    if candidate.get("source") == "soundcloud":
+        score += 0.04  # SoundCloud ╨╜╨░╨┤╤С╨╢╨╜╨╡╨╡ ╨┐╤А╨╕ ╨╖╨░╨┐╤Г╤Б╨║╨╡ ╤Б HF: ╤Б╤Б╤Л╨╗╨║╨╕ ╨╜╨╡ ╨┐╤А╨╕╨▓╤П╨╖╨░╨╜╤Л ╨║ IP
+    if set(tokens(candidate.get("title", ""))) & _BAD_TITLE_WORDS:
+        score -= 0.18
+    return round(score, 4)
+
+
+# ---------------------------------------------------------------------------
+# yt-dlp: ╨┐╨╛╨╕╤Б╨║ ╨╕ ╨┐╨╛╨╗╤Г╤З╨╡╨╜╨╕╨╡ ╨┐╤А╤П╨╝╨╛╨│╨╛ ╨░╤Г╨┤╨╕╨╛╨┐╨╛╤В╨╛╨║╨░
+# ---------------------------------------------------------------------------
+
+
+class _YdlLogger:
+    def debug(self, msg: str) -> None:
+        log.debug("yt-dlp: %s", msg)
+
+    def info(self, msg: str) -> None:
+        log.debug("yt-dlp: %s", msg)
+
+    def warning(self, msg: str) -> None:
+        log.debug("yt-dlp warning: %s", msg)
+
+    def error(self, msg: str) -> None:
+        log.debug("yt-dlp error: %s", msg)
+
+
+def _flat_search(source: str, query: str) -> list[dict[str, Any]]:
+    """╨С╤Л╤Б╤В╤А╤Л╨╣ ╨┐╨╛╨╕╤Б╨║ ╨▒╨╡╨╖ ╨╕╨╖╨▓╨╗╨╡╤З╨╡╨╜╨╕╤П ╤Б╤Б╤Л╨╗╨╛╨║: ╨▓╨╛╨╖╨▓╤А╨░╤Й╨░╨╡╤В ╨║╨░╨╜╨┤╨╕╨┤╨░╤В╨╛╨▓ ╤Б ╨╜╨░╨╖╨▓╨░╨╜╨╕╤П╨╝╨╕."""
+    if source == "soundcloud":
+        prefix, limit = "scsearch", 8
+    else:
+        prefix, limit = "ytsearch", 5
+    opts: dict[str, Any] = {
+        "quiet": True,
+        "no_warnings": True,
+        "skip_download": True,
+        "extract_flat": True,
+        "noplaylist": True,
+        "ignoreerrors": True,
+        "playlistend": limit,
+        "socket_timeout": 4,
+        "retries": 0,
+        "extractor_retries": 0,
+        "cachedir": False,
+        "logger": _YdlLogger(),
+    }
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(f"{prefix}{limit}:{query}", download=False) or {}
+    result: list[dict[str, Any]] = []
+    for entry in list(info.get("entries") or []):
+        if not isinstance(entry, dict):
+            continue
+        url = str(entry.get("webpage_url") or entry.get("url") or "").strip()
+        title = clean_meta(entry.get("title"), 140)
+        if not url or not title:
+            continue
+        if source == "soundcloud" and not any(h in url for h in ("soundcloud.com", "sndcdn.com")):
+            continue
+        if source == "youtube" and not any(h in url for h in ("youtube.com", "youtu.be")):
+            continue
+        try:
+            duration = float(entry.get("duration") or 0)
+        except (TypeError, ValueError):
+            duration = 0.0
+        channel = clean_meta(entry.get("channel") or entry.get("uploader") or entry.get("artist") or "", 80)
+        result.append(
+            {"source": source, "url": url, "title": title, "channel": channel, "duration": duration}
+        )
+    return result
+
+
+def _extract_track(candidate: dict[str, Any]) -> dict[str, Any]:
+    """╨Я╨╛╨╗╤Г╤З╨╕╤В╤М ╨┐╤А╤П╨╝╨╛╨╣ URL ╨░╤Г╨┤╨╕╨╛╨┐╨╛╤В╨╛╨║╨░ ╨┤╨╗╤П ╨▓╤Л╨▒╤А╨░╨╜╨╜╨╛╨│╨╛ ╨║╨░╨╜╨┤╨╕╨┤╨░╤В╨░."""
+    source = candidate.get("source", "soundcloud")
+    opts: dict[str, Any] = {
+        "quiet": True,
+        "no_warnings": True,
+        "skip_download": True,
+        "noplaylist": True,
+        "socket_timeout": 5,
+        "retries": 0,
+        "extractor_retries": 0,
+        "cachedir": False,
+        "logger": _YdlLogger(),
+        # ╨Я╤А╨╡╨┤╨┐╨╛╤З╨╕╤В╨░╨╡╨╝ ╨┐╤А╨╛╨│╤А╨╡╤Б╤Б╨╕╨▓╨╜╤Л╨╣ m4a/aac ╨╕╨╗╨╕ mp3; HLS SoundCloud ╤В╨╛╨╢╨╡ ╨┐╨╛╨┤╤Е╨╛╨┤╨╕╤В.
+        "format": "bestaudio[protocol^=http][ext=m4a]/bestaudio[protocol^=http]/bestaudio/best",
+    }
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(candidate["url"], download=False) or {}
+    if info.get("entries"):
+        entries = [e for e in info["entries"] if isinstance(e, dict)]
+        info = entries[0] if entries else {}
+
+    stream_url = str(info.get("url") or "").strip()
+    if not stream_url.startswith(("http://", "https://")):
+        stream_url = ""
+        for fmt in reversed(info.get("formats") or []):
+            fmt_url = str(fmt.get("url") or "")
+            if fmt_url.startswith(("http://", "https://")) and fmt.get("acodec") not in (None, "none"):
+                stream_url = fmt_url
+                break
+    if not stream_url:
+        raise ValueError("yt-dlp did not return a stream URL")
+
+    title = clean_meta(info.get("title") or candidate.get("title"), 120) or "╨в╤А╨╡╨║"
+    channel = clean_meta(
+        info.get("artist") or info.get("creator") or info.get("uploader") or candidate.get("channel") or "",
+        80,
+    )
+    if source == "soundcloud":
+        parts = re.split(r"\s+[-тАУтАФ]\s+", title, maxsplit=1)
+        if len(parts) == 2 and 1 <= len(parts[0]) <= 40 and parts[1].strip():
+            channel = parts[0].strip()
+            title = parts[1].strip()[:120]
+    if channel and norm(channel) == norm(title):
+        channel = ""
+
+    art = ""
+    if source == "youtube":
+        video_id = str(info.get("id") or "")
+        if re.fullmatch(r"[A-Za-z0-9_-]{6,}", video_id):
+            art = f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
+    if not art:
+        thumb = str(info.get("thumbnail") or "")
+        if thumb.startswith("http://") or thumb.startswith("https://"):
+            art = thumb
+    if not art:
+        for thumb in reversed(info.get("thumbnails") or []):
+            thumb_url = str(thumb.get("url") or "")
+            if thumb_url.startswith(("http://", "https://")):
+                art = thumb_url
+                break
+    if art.startswith("http://"):
+        art = "https://" + art[7:]
+    if not art.startswith("https://"):
+        art = ""
+
+    try:
+        duration = float(info.get("duration") or candidate.get("duration") or 0)
+    except (TypeError, ValueError):
+        duration = 0.0
+    return {
+        "url": stream_url,
+        "title": title,
+        "sub_title": channel,
+        "art": art,
+        "source": source,
+        "duration": duration,
+        "webpage_url": str(info.get("webpage_url") or candidate.get("url") or ""),
+    }
+
+
+async def _async_extract(candidate: dict[str, Any], deadline: float) -> dict[str, Any]:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0.25:
+        raise asyncio.TimeoutError("no time left for extraction")
+    return await asyncio.wait_for(asyncio.to_thread(_extract_track, candidate), timeout=remaining)
+
+
+def _candidate_key(candidate: dict[str, Any]) -> tuple[str, str]:
+    return str(candidate.get("source", "")), str(candidate.get("url", ""))
+
+
+def _is_similar_title(title_norm: str, known: list[str]) -> bool:
+    if not title_norm:
+        return True
+    for other in known:
+        if not other:
+            continue
+        if title_norm == other:
+            return True
+        if len(title_norm) <= len(other) + 20 and (title_norm in other or other in title_norm):
+            return True
+    return False
+
+
+async def search_and_resolve(
+    query: str, deadline: float
+) -> tuple[Optional[dict[str, Any]], list[dict[str, Any]]]:
+    """╨Э╨░╨╣╤В╨╕ ╤В╤А╨╡╨║ ╨┐╨╛ ╨╖╨░╨┐╤А╨╛╤Б╤Г ╨╕ ╨▓╨╡╤А╨╜╤Г╤В╤М (╤А╨░╨╖╤А╨╡╤И╤С╨╜╨╜╤Л╨╣ ╤В╤А╨╡╨║, ╨╛╤З╨╡╤А╨╡╨┤╤М ╨║╨░╨╜╨┤╨╕╨┤╨░╤В╨╛╨▓).
+
+    ╨Я╨╛╨╕╤Б╨║ SoundCloud ╨╕ YouTube ╨╕╨┤╤С╤В ╨┐╨░╤А╨░╨╗╨╗╨╡╨╗╤М╨╜╨╛; ╤Б╤Б╤Л╨╗╨║╨╕ ╨╕╨╖╨▓╨╗╨╡╨║╨░╤О╤В╤Б╤П ╤В╨╛╨╗╤М╨║╨╛ ╨┤╨╗╤П
+    ╨┐╨╛╨▒╨╡╨┤╨╕╤В╨╡╨╗╤П (╨╕, ╨┐╤А╨╕ ╨▒╤Л╤Б╤В╤А╨╛╨╣ ╨╛╤И╨╕╨▒╨║╨╡, ╨┤╨╗╤П ╨╖╨░╨┐╨░╤Б╨╜╨╛╨│╨╛ ╨║╨░╨╜╨┤╨╕╨┤╨░╤В╨░).
+    """
+    query = norm(query)
+    if not query:
+        return None, []
+    now = time.time()
+    cached = _cache_get(f"track:{query}", now)
+    if isinstance(cached, dict):
+        return dict(cached["track"]), [dict(c) for c in cached["queue"]]
+
+    sources = ["soundcloud"] + (["youtube"] if ENABLE_YOUTUBE else [])
+    scored: list[dict[str, Any]] = []
+    tasks: list[tuple[str, asyncio.Task[list[dict[str, Any]]]]] = []
+
+    for source in sources:
+        cache_key = f"flat:{source}:{query}"
+        cached_flat = _cache_get(cache_key, now)
+        if isinstance(cached_flat, list):
+            for c in cached_flat:
+                item = dict(c)
+                item["score"] = score_candidate(query, item)
+                scored.append(item)
+        else:
+            task = asyncio.create_task(asyncio.to_thread(_flat_search, source, query))
+            tasks.append((source, task))
+
+    if tasks:
+        wait_for = max(0.0, min(MUSIC_FLAT_WAIT_SECONDS, deadline - time.monotonic() - 0.35))
+        if wait_for > 0:
+            await asyncio.wait([t for _, t in tasks], timeout=wait_for)
+        for source, task in tasks:
+            if not task.done():
+                task.cancel()
+                log.info("flat search %s timed out for %r", source, query)
+                continue
+            try:
+                found = task.result()
+            except Exception as exc:  # yt-dlp ╨╝╨╛╨╢╨╡╤В ╨▒╤А╨╛╤Б╨╕╤В╤М ╤З╤В╨╛ ╤Г╨│╨╛╨┤╨╜╨╛
+                log.warning("flat search %s failed for %r: %s: %s", source, query, type(exc).__name__, str(exc)[:200])
+                continue
+            cleaned = [dict(c) for c in (found or [])]
+            _cache_set(f"flat:{source}:{query}", cleaned, FLAT_CACHE_TTL)
+            for c in cleaned:
+                item = dict(c)
+                item["score"] = score_candidate(query, item)
+                scored.append(item)
+
+    if not scored:
+        return None, []
+
+    scored.sort(key=lambda c: c.get("score", 0.0), reverse=True)
+    best_sc = next((c for c in scored if c["source"] == "soundcloud"), None)
+    best_yt = next((c for c in scored if c["source"] == "youtube"), None)
+    if best_sc is None:
+        first = best_yt
+    elif best_yt is None:
+        first = best_sc
+    elif best_yt["score"] >= best_sc["score"] + 0.08:
+        first = best_yt
+    else:
+        first = best_sc
+    if first is None:
+        return None, []
+
+    other = best_yt if first["source"] == "soundcloud" else best_sc
+    attempt_order: list[dict[str, Any]] = [first]
+    if other is not None and other is not first:
+        attempt_order.append(other)
+    for c in scored:
+        if c is not first and c is not other:
+            attempt_order.append(c)
+    seen: set[tuple[str, str]] = set()
+    candidates: list[dict[str, Any]] = []
+    for c in attempt_order:
+        key = _candidate_key(c)
+        if key in seen:
+            continue
+        seen.add(key)
+        candidates.append(c)
+
+    chosen: Optional[dict[str, Any]] = None
+    track: Optional[dict[str, Any]] = None
+    for cand in candidates:
+        if deadline - time.monotonic() <= 0.25:
+            break
+        try:
+            track = await _async_extract(cand, deadline)
+            chosen = cand
+            break
+        except Exception as exc:
+            log.warning(
+                "extract %s failed for %r: %s: %s",
+                cand.get("source"), query, type(exc).__name__, str(exc)[:180],
+            )
+    if track is None or chosen is None:
+        return None, []
+
+    known_titles = [norm(track.get("title", "")), norm(chosen.get("title", ""))]
+    known_titles = [t for t in known_titles if t]
+    queue: list[dict[str, Any]] = []
+    for c in sorted(scored, key=lambda x: x.get("score", 0.0), reverse=True):
+        if _candidate_key(c) == _candidate_key(chosen):
+            continue
+        if c.get("score", 0.0) < 0.3:
+            continue
+        duration = float(c.get("duration") or 0)
+        if duration and duration < 45:
+            continue
+        title_norm = norm(c.get("title", ""))
+        if _is_similar_title(title_norm, known_titles):
+            continue
+        known_titles.append(title_norm)
+        queue.append({k: c.get(k) for k in ("source", "url", "title", "channel", "duration", "score")})
+        if len(queue) >= 4:
+            break
+
+    result = {"track": track, "queue": queue}
+    _cache_set(f"track:{query}", result, TRACK_CACHE_TTL)
+    log.info(
+        "music resolved: query=%r -> %r [%s, score=%.2f, queue=%d]",
+        query, track.get("title"), track.get("source"), chosen.get("score", 0.0), len(queue),
+    )
+    return dict(track), [dict(c) for c in queue]
+
+
+# ---------------------------------------------------------------------------
+# LLM (OpenRouter / Groq / ╨╗╤О╨▒╨╛╨╣ OpenAI-╤Б╨╛╨▓╨╝╨╡╤Б╤В╨╕╨╝╤Л╨╣ API)
+# ---------------------------------------------------------------------------
+
+_llm_client: Optional[openai.AsyncOpenAI] = None
+
+
+def _llm_default_headers() -> dict[str, str]:
+    if not LLM_IS_OPENROUTER:
+        return {}
+    # OpenRouter ╨┐╤А╨╛╤Б╨╕╤В ╤Г╨║╨░╨╖╤Л╨▓╨░╤В╤М ╨╜╨░╨╖╨▓╨░╨╜╨╕╨╡ ╨┐╤А╨╕╨╗╨╛╨╢╨╡╨╜╨╕╤П (╨╜╨╡╨╛╨▒╤П╨╖╨░╤В╨╡╨╗╤М╨╜╨╛, ╨╜╨╛ ╨┐╨╛╨╗╨╡╨╖╨╜╨╛).
+    return {"X-Title": os.getenv("LLM_APP_NAME", "Serezha Yandex Skill").strip() or "Serezha Yandex Skill"}
 
 
 def get_llm_client() -> Optional[openai.AsyncOpenAI]:
@@ -165,8 +713,8 @@ def get_llm_client() -> Optional[openai.AsyncOpenAI]:
                 default_headers=_llm_default_headers() or None,
             )
         return _llm_client
-    # Key not set → используем Pollinations (бесплатно, без регистрации, из РФ)
-    # Создаём "лениво" при первом вызове ask_llm, чтобы не держать лишний клиент
+    # Key not set тЖТ ╨╕╤Б╨┐╨╛╨╗╤М╨╖╤Г╨╡╨╝ Pollinations (╨▒╨╡╤Б╨┐╨╗╨░╤В╨╜╨╛, ╨▒╨╡╨╖ ╤А╨╡╨│╨╕╤Б╤В╤А╨░╤Ж╨╕╨╕, ╨╕╨╖ ╨а╨д)
+    # ╨б╨╛╨╖╨┤╨░╤С╨╝ "╨╗╨╡╨╜╨╕╨▓╨╛" ╨┐╤А╨╕ ╨┐╨╡╤А╨▓╨╛╨╝ ╨▓╤Л╨╖╨╛╨▓╨╡ ask_llm, ╤З╤В╨╛╨▒╤Л ╨╜╨╡ ╨┤╨╡╤А╨╢╨░╤В╤М ╨╗╨╕╤И╨╜╨╕╨╣ ╨║╨╗╨╕╨╡╨╜╤В
     return None
 
 
@@ -185,8 +733,8 @@ def _classify_llm_error(exc: BaseException) -> str:
             message += " " + str(body).lower()
         except Exception:
             pass
-    # OpenRouter: «No endpoints found matching your data policy» — в настройках
-    # приватности запрещены провайдеры бесплатных моделей, которые обучаются на промптах.
+    # OpenRouter: ┬лNo endpoints found matching your data policy┬╗ тАФ ╨▓ ╨╜╨░╤Б╤В╤А╨╛╨╣╨║╨░╤Е
+    # ╨┐╤А╨╕╨▓╨░╤В╨╜╨╛╤Б╤В╨╕ ╨╖╨░╨┐╤А╨╡╤Й╨╡╨╜╤Л ╨┐╤А╨╛╨▓╨░╨╣╨┤╨╡╤А╤Л ╨▒╨╡╤Б╨┐╨╗╨░╤В╨╜╤Л╤Е ╨╝╨╛╨┤╨╡╨╗╨╡╨╣, ╨║╨╛╤В╨╛╤А╤Л╨╡ ╨╛╨▒╤Г╤З╨░╤О╤В╤Б╤П ╨╜╨░ ╨┐╤А╨╛╨╝╨┐╤В╨░╤Е.
     if "data policy" in message or "no endpoints found" in message:
         return "privacy"
     if isinstance(exc, openai.NotFoundError):
@@ -213,7 +761,7 @@ def _classify_llm_error(exc: BaseException) -> str:
 def _time_note(tz_name: str) -> str:
     now_utc = datetime.now(timezone.utc)
     tz: Any = timezone(timedelta(hours=3))
-    tz_label = "МСК"
+    tz_label = "╨Ь╨б╨Ъ"
     raw_tz = (tz_name or "").strip()
     if raw_tz and ZoneInfo is not None:
         try:
@@ -222,23 +770,23 @@ def _time_note(tz_name: str) -> str:
         except Exception:
             pass
     now = now_utc.astimezone(tz)
-    weekdays = ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"]
+    weekdays = ["╨┐╨╛╨╜╨╡╨┤╨╡╨╗╤М╨╜╨╕╨║", "╨▓╤В╨╛╤А╨╜╨╕╨║", "╤Б╤А╨╡╨┤╨░", "╤З╨╡╤В╨▓╨╡╤А╨│", "╨┐╤П╤В╨╜╨╕╤Ж╨░", "╤Б╤Г╨▒╨▒╨╛╤В╨░", "╨▓╨╛╤Б╨║╤А╨╡╤Б╨╡╨╜╤М╨╡"]
     return (
-        f"Сейчас {now:%d.%m.%Y, %H:%M} ({tz_label}), {weekdays[now.weekday()]}. "
-        "Используй это, если спрашивают про время, дату или день недели."
+        f"╨б╨╡╨╣╤З╨░╤Б {now:%d.%m.%Y, %H:%M} ({tz_label}), {weekdays[now.weekday()]}. "
+        "╨Ш╤Б╨┐╨╛╨╗╤М╨╖╤Г╨╣ ╤Н╤В╨╛, ╨╡╤Б╨╗╨╕ ╤Б╨┐╤А╨░╤И╨╕╨▓╨░╤О╤В ╨┐╤А╨╛ ╨▓╤А╨╡╨╝╤П, ╨┤╨░╤В╤Г ╨╕╨╗╨╕ ╨┤╨╡╨╜╤М ╨╜╨╡╨┤╨╡╨╗╨╕."
     )
 
 
 async def ask_llm(messages: list[dict[str, str]]) -> tuple[Optional[str], Optional[str]]:
-    """Вернуть (текст ответа, код ошибки). Перебирает запасные модели, пока укладывается в бюджет."""
+    """╨Т╨╡╤А╨╜╤Г╤В╤М (╤В╨╡╨║╤Б╤В ╨╛╤В╨▓╨╡╤В╨░, ╨║╨╛╨┤ ╨╛╤И╨╕╨▒╨║╨╕). ╨Я╨╡╤А╨╡╨▒╨╕╤А╨░╨╡╤В ╨╖╨░╨┐╨░╤Б╨╜╤Л╨╡ ╨╝╨╛╨┤╨╡╨╗╨╕, ╨┐╨╛╨║╨░ ╤Г╨║╨╗╨░╨┤╤Л╨▓╨░╨╡╤В╤Б╤П ╨▓ ╨▒╤О╨┤╨╢╨╡╤В."""
     client = get_llm_client()
     models: list[str] = llm_models()
     started = time.monotonic()
 
-    # Еслиключа нет — пробуем Pollinations прямым HTTP (бесплатно, из РФ)
+    # ╨Х╤Б╨╗╨╕╨║╨╗╤О╤З╨░ ╨╜╨╡╤В тАФ ╨┐╤А╨╛╨▒╤Г╨╡╨╝ Pollinations ╨┐╤А╤П╨╝╤Л╨╝ HTTP (╨▒╨╡╤Б╨┐╨╗╨░╤В╨╜╨╛, ╨╕╨╖ ╨а╨д)
     if client is None:
         try:
-            # Используем поток для синхронного urllib, чтобы не блокировать event loop
+            # ╨Ш╤Б╨┐╨╛╨╗╤М╨╖╤Г╨╡╨╝ ╨┐╨╛╤В╨╛╨║ ╨┤╨╗╤П ╤Б╨╕╨╜╤Е╤А╨╛╨╜╨╜╨╛╨│╨╛ urllib, ╤З╤В╨╛╨▒╤Л ╨╜╨╡ ╨▒╨╗╨╛╨║╨╕╤А╨╛╨▓╨░╤В╤М event loop
             import urllib.request, json
 
             def pollinations_request():
@@ -294,11 +842,11 @@ async def ask_llm(messages: list[dict[str, str]]) -> tuple[Optional[str], Option
                 if last_error is None:
                     last_error = "timeout"
                 return None, last_error
-            # На повторной попытке урезаем историю, чтобы ответ пришёл быстрее.
+            # ╨Э╨░ ╨┐╨╛╨▓╤В╨╛╤А╨╜╨╛╨╣ ╨┐╨╛╨┐╤Л╤В╨║╨╡ ╤Г╤А╨╡╨╖╨░╨╡╨╝ ╨╕╤Б╤В╨╛╤А╨╕╤О, ╤З╤В╨╛╨▒╤Л ╨╛╤В╨▓╨╡╤В ╨┐╤А╨╕╤И╤С╨╗ ╨▒╤Л╤Б╤В╤А╨╡╨╡.
             attempt_messages = messages
             if attempt > 0 and len(messages) > 3:
                 attempt_messages = [messages[0]] + messages[-(min(2, len(messages) - 1)) :]
-            # Первая попытка: не ждём слишком долго, чтобы оставить время на ретрай.
+            # ╨Я╨╡╤А╨▓╨░╤П ╨┐╨╛╨┐╤Л╤В╨║╨░: ╨╜╨╡ ╨╢╨┤╤С╨╝ ╤Б╨╗╨╕╤И╨║╨╛╨╝ ╨┤╨╛╨╗╨│╨╛, ╤З╤В╨╛╨▒╤Л ╨╛╤Б╤В╨░╨▓╨╕╤В╤М ╨▓╤А╨╡╨╝╤П ╨╜╨░ ╤А╨╡╤В╤А╨░╨╣.
             per_attempt = min(max(0.5, remaining - 0.1), 2.6 if attempt == 0 else max(0.5, remaining - 0.1))
             try:
                 resp = await asyncio.wait_for(
@@ -324,10 +872,10 @@ async def ask_llm(messages: list[dict[str, str]]) -> tuple[Optional[str], Option
                 )
                 if last_error in {"auth", "no_key", "privacy", "bad_model"}:
                     return None, last_error
-                # rate_limit/credits/timeout/empty -> пробуем следующую модель
+                # rate_limit/credits -> try next model
                 if last_error in {"rate_limit", "credits"}:
                     break
-            # Повторяем только при таймауте/пустом ответе и если ещё есть время.
+            # ╨Я╨╛╨▓╤В╨╛╤А╤П╨╡╨╝ ╤В╨╛╨╗╤М╨║╨╛ ╨┐╤А╨╕ ╤В╨░╨╣╨╝╨░╤Г╤В╨╡/╨┐╤Г╤Б╤В╨╛╨╝ ╨╛╤В╨▓╨╡╤В╨╡ ╨╕ ╨╡╤Б╨╗╨╕ ╨╡╤Й╤С ╨╡╤Б╤В╤М ╨▓╤А╨╡╨╝╤П.
             if last_error not in {"timeout", "empty"}:
                 break
             if attempt == attempts - 1 or (CHAT_BUDGET_SECONDS - (time.monotonic() - started)) < 0.7:
@@ -354,7 +902,7 @@ def chat_error_text(error: Optional[str]) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Ответы Алисе, музыкальные директивы
+# ╨Ю╤В╨▓╨╡╤В╤Л ╨Р╨╗╨╕╤Б╨╡, ╨╝╤Г╨╖╤Л╨║╨░╨╗╤М╨╜╤Л╨╡ ╨┤╨╕╤А╨╡╨║╤В╨╕╨▓╤Л
 # ---------------------------------------------------------------------------
 
 
@@ -383,7 +931,7 @@ def build_play_directive(
     stream: dict[str, Any] = {"url": track["url"], "offset_ms": 0, "token": token}
     if expected_previous_token:
         stream["expected_previous_token"] = expected_previous_token
-    metadata: dict[str, Any] = {"title": clean_meta(track.get("title"), 110) or "Трек"}
+    metadata: dict[str, Any] = {"title": clean_meta(track.get("title"), 110) or "╨в╤А╨╡╨║"}
     if track.get("sub_title"):
         metadata["sub_title"] = clean_meta(track.get("sub_title"), 90)
     if track.get("art"):
@@ -392,7 +940,7 @@ def build_play_directive(
 
 
 def build_stop_directive(track: Optional[dict[str, Any]] = None) -> dict[str, Any]:
-    # По схеме документации item обязателен и для Stop; плеер использует только action.
+    # ╨Я╨╛ ╤Б╤Е╨╡╨╝╨╡ ╨┤╨╛╨║╤Г╨╝╨╡╨╜╤В╨░╤Ж╨╕╨╕ item ╨╛╨▒╤П╨╖╨░╤В╨╡╨╗╨╡╨╜ ╨╕ ╨┤╨╗╤П Stop; ╨┐╨╗╨╡╨╡╤А ╨╕╤Б╨┐╨╛╨╗╤М╨╖╤Г╨╡╤В ╤В╨╛╨╗╤М╨║╨╛ action.
     url = (track or {}).get("url") or "https://example.com/"
     token = (track or {}).get("token") or "stop"
     item: dict[str, Any] = {"stream": {"url": url, "offset_ms": 0, "token": token}}
@@ -403,40 +951,40 @@ def build_stop_directive(track: Optional[dict[str, Any]] = None) -> dict[str, An
 
 
 def track_announcement(track: dict[str, Any]) -> str:
-    title = clean_meta(track.get("title"), 80) or "трек"
+    title = clean_meta(track.get("title"), 80) or "╤В╤А╨╡╨║"
     artist = clean_meta(track.get("sub_title"), 60)
     if artist:
-        text = f"Включаю: {artist} — {title}."
+        text = f"╨Т╨║╨╗╤О╤З╨░╤О: {artist} тАФ {title}."
     else:
-        text = f"Включаю: {title}."
+        text = f"╨Т╨║╨╗╤О╤З╨░╤О: {title}."
     return text[:250]
 
 
 # ---------------------------------------------------------------------------
-# Команды и сценарии
+# ╨Ъ╨╛╨╝╨░╨╜╨┤╤Л ╨╕ ╤Б╤Ж╨╡╨╜╨░╤А╨╕╨╕
 # ---------------------------------------------------------------------------
 
-_MUSIC_PREFIX_RE = re.compile(r"^(включи|включай|поставь|сыграй|вруби|поиграй)\b(.*)$")
+_MUSIC_PREFIX_RE = re.compile(r"^(╨▓╨║╨╗╤О╤З╨╕|╨▓╨║╨╗╤О╤З╨░╨╣|╨┐╨╛╤Б╤В╨░╨▓╤М|╤Б╤Л╨│╤А╨░╨╣|╨▓╤А╤Г╨▒╨╕|╨┐╨╛╨╕╨│╤А╨░╨╣)\b(.*)$")
 _FILLER_RE = re.compile(
-    r"^(?:мне|пожалуйста|давай|какую-нибудь|какой-нибудь|что-нибудь|песню|песенку|песня|песни|"
-    r"музыку|музыка|музыки|трек|трека|композицию|композиция|исполнителя|исполнитель|"
-    r"группу|группы|группа)(?:\s+|$)"
+    r"^(?:╨╝╨╜╨╡|╨┐╨╛╨╢╨░╨╗╤Г╨╣╤Б╤В╨░|╨┤╨░╨▓╨░╨╣|╨║╨░╨║╤Г╤О-╨╜╨╕╨▒╤Г╨┤╤М|╨║╨░╨║╨╛╨╣-╨╜╨╕╨▒╤Г╨┤╤М|╤З╤В╨╛-╨╜╨╕╨▒╤Г╨┤╤М|╨┐╨╡╤Б╨╜╤О|╨┐╨╡╤Б╨╡╨╜╨║╤Г|╨┐╨╡╤Б╨╜╤П|╨┐╨╡╤Б╨╜╨╕|"
+    r"╨╝╤Г╨╖╤Л╨║╤Г|╨╝╤Г╨╖╤Л╨║╨░|╨╝╤Г╨╖╤Л╨║╨╕|╤В╤А╨╡╨║|╤В╤А╨╡╨║╨░|╨║╨╛╨╝╨┐╨╛╨╖╨╕╤Ж╨╕╤О|╨║╨╛╨╝╨┐╨╛╨╖╨╕╤Ж╨╕╤П|╨╕╤Б╨┐╨╛╨╗╨╜╨╕╤В╨╡╨╗╤П|╨╕╤Б╨┐╨╛╨╗╨╜╨╕╤В╨╡╨╗╤М|"
+    r"╨│╤А╤Г╨┐╨┐╤Г|╨│╤А╤Г╨┐╨┐╤Л|╨│╤А╤Г╨┐╨┐╨░)(?:\s+|$)"
 )
 _MUSIC_STOP_EXACT = {
-    "пауза", "на паузу", "тишина", "стоп музыка", "стоп плеер", "выключи музыку",
-    "выключи песню", "выключи трек", "выключи плеер", "останови музыку", "останови песню",
-    "прекрати музыку", "хватит музыки", "убери музыку", "выключи", "отключи музыку",
+    "╨┐╨░╤Г╨╖╨░", "╨╜╨░ ╨┐╨░╤Г╨╖╤Г", "╤В╨╕╤И╨╕╨╜╨░", "╤Б╤В╨╛╨┐ ╨╝╤Г╨╖╤Л╨║╨░", "╤Б╤В╨╛╨┐ ╨┐╨╗╨╡╨╡╤А", "╨▓╤Л╨║╨╗╤О╤З╨╕ ╨╝╤Г╨╖╤Л╨║╤Г",
+    "╨▓╤Л╨║╨╗╤О╤З╨╕ ╨┐╨╡╤Б╨╜╤О", "╨▓╤Л╨║╨╗╤О╤З╨╕ ╤В╤А╨╡╨║", "╨▓╤Л╨║╨╗╤О╤З╨╕ ╨┐╨╗╨╡╨╡╤А", "╨╛╤Б╤В╨░╨╜╨╛╨▓╨╕ ╨╝╤Г╨╖╤Л╨║╤Г", "╨╛╤Б╤В╨░╨╜╨╛╨▓╨╕ ╨┐╨╡╤Б╨╜╤О",
+    "╨┐╤А╨╡╨║╤А╨░╤В╨╕ ╨╝╤Г╨╖╤Л╨║╤Г", "╤Е╨▓╨░╤В╨╕╤В ╨╝╤Г╨╖╤Л╨║╨╕", "╤Г╨▒╨╡╤А╨╕ ╨╝╤Г╨╖╤Л╨║╤Г", "╨▓╤Л╨║╨╗╤О╤З╨╕", "╨╛╤В╨║╨╗╤О╤З╨╕ ╨╝╤Г╨╖╤Л╨║╤Г",
 }
 _EXIT_EXACT = {
-    "выход", "выход из навыка", "пока", "до свидания", "закончить", "завершить",
-    "выйти", "закрой навык", "закройся", "отключись",
+    "╨▓╤Л╤Е╨╛╨┤", "╨▓╤Л╤Е╨╛╨┤ ╨╕╨╖ ╨╜╨░╨▓╤Л╨║╨░", "╨┐╨╛╨║╨░", "╨┤╨╛ ╤Б╨▓╨╕╨┤╨░╨╜╨╕╤П", "╨╖╨░╨║╨╛╨╜╤З╨╕╤В╤М", "╨╖╨░╨▓╨╡╤А╤И╨╕╤В╤М",
+    "╨▓╤Л╨╣╤В╨╕", "╨╖╨░╨║╤А╨╛╨╣ ╨╜╨░╨▓╤Л╨║", "╨╖╨░╨║╤А╨╛╨╣╤Б╤П", "╨╛╤В╨║╨╗╤О╤З╨╕╤Б╤М",
 }
-_BARE_STOP = {"стоп", "хватит", "достаточно", "остановись", "прекрати"}
+_BARE_STOP = {"╤Б╤В╨╛╨┐", "╤Е╨▓╨░╤В╨╕╤В", "╨┤╨╛╤Б╤В╨░╤В╨╛╤З╨╜╨╛", "╨╛╤Б╤В╨░╨╜╨╛╨▓╨╕╤Б╤М", "╨┐╤А╨╡╨║╤А╨░╤В╨╕"}
 _NEXT_EXACT = {
-    "дальше", "следующий", "следующая", "следующий трек", "следующая песня", "следующую",
-    "переключи", "переключи трек", "переключи песню", "другую песню", "другой трек",
+    "╨┤╨░╨╗╤М╤И╨╡", "╤Б╨╗╨╡╨┤╤Г╤О╤Й╨╕╨╣", "╤Б╨╗╨╡╨┤╤Г╤О╤Й╨░╤П", "╤Б╨╗╨╡╨┤╤Г╤О╤Й╨╕╨╣ ╤В╤А╨╡╨║", "╤Б╨╗╨╡╨┤╤Г╤О╤Й╨░╤П ╨┐╨╡╤Б╨╜╤П", "╤Б╨╗╨╡╨┤╤Г╤О╤Й╤Г╤О",
+    "╨┐╨╡╤А╨╡╨║╨╗╤О╤З╨╕", "╨┐╨╡╤А╨╡╨║╨╗╤О╤З╨╕ ╤В╤А╨╡╨║", "╨┐╨╡╤А╨╡╨║╨╗╤О╤З╨╕ ╨┐╨╡╤Б╨╜╤О", "╨┤╤А╤Г╨│╤Г╤О ╨┐╨╡╤Б╨╜╤О", "╨┤╤А╤Г╨│╨╛╨╣ ╤В╤А╨╡╨║",
 }
-_CANCEL_EXACT = {"отмена", "не надо", "ничего", "неважно", "забудь"}
+_CANCEL_EXACT = {"╨╛╤В╨╝╨╡╨╜╨░", "╨╜╨╡ ╨╜╨░╨┤╨╛", "╨╜╨╕╤З╨╡╨│╨╛", "╨╜╨╡╨▓╨░╨╢╨╜╨╛", "╨╖╨░╨▒╤Г╨┤╤М"}
 
 
 def strip_music_filler(text: str) -> str:
@@ -450,7 +998,7 @@ def strip_music_filler(text: str) -> str:
 
 
 def parse_music_command(text: str) -> Optional[str]:
-    """Вернуть текст музыкального запроса (возможно пустой) или None, если это не музыкальная команда."""
+    """╨Т╨╡╤А╨╜╤Г╤В╤М ╤В╨╡╨║╤Б╤В ╨╝╤Г╨╖╤Л╨║╨░╨╗╤М╨╜╨╛╨│╨╛ ╨╖╨░╨┐╤А╨╛╤Б╨░ (╨▓╨╛╨╖╨╝╨╛╨╢╨╜╨╛ ╨┐╤Г╤Б╤В╨╛╨╣) ╨╕╨╗╨╕ None, ╨╡╤Б╨╗╨╕ ╤Н╤В╨╛ ╨╜╨╡ ╨╝╤Г╨╖╤Л╨║╨░╨╗╤М╨╜╨░╤П ╨║╨╛╨╝╨░╨╜╨┤╨░."""
     match = _MUSIC_PREFIX_RE.match(text)
     if not match:
         return None
@@ -460,8 +1008,8 @@ def parse_music_command(text: str) -> Optional[str]:
 def is_music_stop_command(text: str) -> bool:
     if text in _MUSIC_STOP_EXACT:
         return True
-    if re.match(r"^(выключи|отключи|останови|прекрати|убери)\b", text):
-        return bool(re.search(r"\b(музык\w*|песн\w*|трек\w*|плеер\w*|игра\w*)\b", text))
+    if re.match(r"^(╨▓╤Л╨║╨╗╤О╤З╨╕|╨╛╤В╨║╨╗╤О╤З╨╕|╨╛╤Б╤В╨░╨╜╨╛╨▓╨╕|╨┐╤А╨╡╨║╤А╨░╤В╨╕|╤Г╨▒╨╡╤А╨╕)\b", text):
+        return bool(re.search(r"\b(╨╝╤Г╨╖╤Л╨║\w*|╨┐╨╡╤Б╨╜\w*|╤В╤А╨╡╨║\w*|╨┐╨╗╨╡╨╡╤А\w*|╨╕╨│╤А╨░\w*)\b", text))
     return False
 
 
@@ -480,34 +1028,34 @@ def _music_query_variants(query_norm: str) -> list[str]:
 
     # Common translit/name hints
     replacements = {
-        "дрейк": "drake",
-        "дрэйк": "drake",
-        "кани вест": "kanye west",
-        "канье вест": "kanye west",
-        "трипи ред": "trippie redd",
-        "триппи ред": "trippie redd",
-        "плейбой карти": "playboi carti",
-        "тейлор свифт": "taylor swift",
-        "билли айлиш": "billie eilish",
-        "уикенд": "the weeknd",
+        "╨┤╤А╨╡╨╣╨║": "drake",
+        "╨┤╤А╤Н╨╣╨║": "drake",
+        "╨║╨░╨╜╨╕ ╨▓╨╡╤Б╤В": "kanye west",
+        "╨║╨░╨╜╤М╨╡ ╨▓╨╡╤Б╤В": "kanye west",
+        "╤В╤А╨╕╨┐╨╕ ╤А╨╡╨┤": "trippie redd",
+        "╤В╤А╨╕╨┐╨┐╨╕ ╤А╨╡╨┤": "trippie redd",
+        "╨┐╨╗╨╡╨╣╨▒╨╛╨╣ ╨║╨░╤А╤В╨╕": "playboi carti",
+        "╤В╨╡╨╣╨╗╨╛╤А ╤Б╨▓╨╕╤Д╤В": "taylor swift",
+        "╨▒╨╕╨╗╨╗╨╕ ╨░╨╣╨╗╨╕╤И": "billie eilish",
+        "╤Г╨╕╨║╨╡╨╜╨┤": "the weeknd",
         "the weekend": "the weeknd",
-        "металлика": "metallica",
-        "линкин парк": "linkin park",
-        "скриптонит": "скриптонит",
-        "моргенштерн": "morgenshtern",
-        "эминем": "eminem",
-        "рианна": "rihanna",
-        "бибер": "justin bieber",
+        "╨╝╨╡╤В╨░╨╗╨╗╨╕╨║╨░": "metallica",
+        "╨╗╨╕╨╜╨║╨╕╨╜ ╨┐╨░╤А╨║": "linkin park",
+        "╤Б╨║╤А╨╕╨┐╤В╨╛╨╜╨╕╤В": "╤Б╨║╤А╨╕╨┐╤В╨╛╨╜╨╕╤В",
+        "╨╝╨╛╤А╨│╨╡╨╜╤И╤В╨╡╤А╨╜": "morgenshtern",
+        "╤Н╨╝╨╕╨╜╨╡╨╝": "eminem",
+        "╤А╨╕╨░╨╜╨╜╨░": "rihanna",
+        "╨▒╨╕╨▒╨╡╤А": "justin bieber",
     }
-    # Special: "цой" / "цоя" -> Виктор Цой
-    if "цоя" in low or (low == "цой") or ("цой" in low and "виктор" not in low):
-        variants.append("виктор цой")
-        variants.append("виктор цой группа крови")
+    # Special: "╤Ж╨╛╨╣" / "╤Ж╨╛╤П" -> ╨Т╨╕╨║╤В╨╛╤А ╨ж╨╛╨╣
+    if "╤Ж╨╛╤П" in low or (low == "╤Ж╨╛╨╣") or ("╤Ж╨╛╨╣" in low and "╨▓╨╕╨║╤В╨╛╤А" not in low):
+        variants.append("╨▓╨╕╨║╤В╨╛╤А ╤Ж╨╛╨╣")
+        variants.append("╨▓╨╕╨║╤В╨╛╤А ╤Ж╨╛╨╣ ╨│╤А╤Г╨┐╨┐╨░ ╨║╤А╨╛╨▓╨╕")
     combined = low
     for src, dst in replacements.items():
         if src in combined:
             combined = combined.replace(src, dst)
-    track_map = {"овер": "over", "хотлайн блинг": "hotline bling", "годс план": "god's plan", "нонстоп": "nonstop", "старбой": "starboy"}
+    track_map = {"╨╛╨▓╨╡╤А": "over", "╤Е╨╛╤В╨╗╨░╨╣╨╜ ╨▒╨╗╨╕╨╜╨│": "hotline bling", "╨│╨╛╨┤╤Б ╨┐╨╗╨░╨╜": "god's plan", "╨╜╨╛╨╜╤Б╤В╨╛╨┐": "nonstop", "╤Б╤В╨░╤А╨▒╨╛╨╣": "starboy"}
     combined2 = combined
     for src, dst in track_map.items():
         if src in combined2:
@@ -519,11 +1067,11 @@ def _music_query_variants(query_norm: str) -> list[str]:
 
     # If user gave just an artist/name, try a more specific music query.
     if len(words) == 1:
-        variants.append(f"{q} песни")
+        variants.append(f"{q} ╨┐╨╡╤Б╨╜╨╕")
         variants.append(f"{q} best songs")
-        variants.append(f"{q} хиты")
+        variants.append(f"{q} ╤Е╨╕╤В╤Л")
     elif len(words) == 2:
-        variants.append(f"{q} песня")
+        variants.append(f"{q} ╨┐╨╡╤Б╨╜╤П")
 
     # Deduplicate while preserving order.
     seen = set()
@@ -587,13 +1135,13 @@ async def handle_next_track(state: UserState) -> dict[str, Any]:
 def handle_stop_music(state: UserState, end_session: bool = False) -> dict[str, Any]:
     directive = build_stop_directive(state.current)
     _clear_playback(state)
-    text = "Выключаю музыку. До связи!" if end_session else MUSIC_STOP_TEXT
+    text = "╨Т╤Л╨║╨╗╤О╤З╨░╤О ╨╝╤Г╨╖╤Л╨║╤Г. ╨Ф╨╛ ╤Б╨▓╤П╨╖╨╕!" if end_session else MUSIC_STOP_TEXT
     return make_response(text, end_session=end_session, directives=directive)
 
 
 async def handle_audio_event(event_type: str, state: UserState) -> dict[str, Any]:
     if event_type == "AudioPlayer.PlaybackNearlyFinished":
-        # Защита от повторного события: следующий трек уже поставлен в очередь.
+        # ╨Ч╨░╤Й╨╕╤В╨░ ╨╛╤В ╨┐╨╛╨▓╤В╨╛╤А╨╜╨╛╨│╨╛ ╤Б╨╛╨▒╤Л╤В╨╕╤П: ╤Б╨╗╨╡╨┤╤Г╤О╤Й╨╕╨╣ ╤В╤А╨╡╨║ ╤Г╨╢╨╡ ╨┐╨╛╤Б╤В╨░╨▓╨╗╨╡╨╜ ╨▓ ╨╛╤З╨╡╤А╨╡╨┤╤М.
         if state.enqueued:
             return empty_event_response()
         if not AUTO_NEXT or not state.queue or state.current is None:
@@ -652,7 +1200,7 @@ async def handle_chat(state: UserState, user_text: str, tz_name: str) -> dict[st
 
 
 # ---------------------------------------------------------------------------
-# Обработка запроса Алисы
+# ╨Ю╨▒╤А╨░╨▒╨╛╤В╨║╨░ ╨╖╨░╨┐╤А╨╛╤Б╨░ ╨Р╨╗╨╕╤Б╤Л
 # ---------------------------------------------------------------------------
 
 
@@ -684,18 +1232,18 @@ async def process_update(update: dict[str, Any]) -> dict[str, Any]:
     raw_text = command
     text = norm(command)
 
-    # Проверочный запрос Яндекс Диалогов: original_utterance = "ping".
+    # ╨Я╤А╨╛╨▓╨╡╤А╨╛╤З╨╜╤Л╨╣ ╨╖╨░╨┐╤А╨╛╤Б ╨п╨╜╨┤╨╡╨║╤Б ╨Ф╨╕╨░╨╗╨╛╨│╨╛╨▓: original_utterance = "ping".
     if original_norm == "ping" or text == "ping":
         return make_response("pong")
 
-    # Пустой command — это запуск навыка без команды («Алиса, запусти навык …»)
-    # или пауза в диалоге. Саму фразу активации в LLM не отправляем.
+    # ╨Я╤Г╤Б╤В╨╛╨╣ command тАФ ╤Н╤В╨╛ ╨╖╨░╨┐╤Г╤Б╨║ ╨╜╨░╨▓╤Л╨║╨░ ╨▒╨╡╨╖ ╨║╨╛╨╝╨░╨╜╨┤╤Л (┬л╨Р╨╗╨╕╤Б╨░, ╨╖╨░╨┐╤Г╤Б╤В╨╕ ╨╜╨░╨▓╤Л╨║ тАж┬╗)
+    # ╨╕╨╗╨╕ ╨┐╨░╤Г╨╖╨░ ╨▓ ╨┤╨╕╨░╨╗╨╛╨│╨╡. ╨б╨░╨╝╤Г ╤Д╤А╨░╨╖╤Г ╨░╨║╤В╨╕╨▓╨░╤Ж╨╕╨╕ ╨▓ LLM ╨╜╨╡ ╨╛╤В╨┐╤А╨░╨▓╨╗╤П╨╡╨╝.
     if not text:
         if session.get("new"):
             return make_response(WELCOME_TEXT)
-        return make_response("Слушаю.")
+        return make_response("╨б╨╗╤Г╤И╨░╤О.")
 
-    # 1. Выход из навыка.
+    # 1. ╨Т╤Л╤Е╨╛╨┤ ╨╕╨╖ ╨╜╨░╨▓╤Л╨║╨░.
     if text in _EXIT_EXACT:
         if state.current is not None:
             return handle_stop_music(state, end_session=True)
@@ -703,12 +1251,12 @@ async def process_update(update: dict[str, Any]) -> dict[str, Any]:
         state.history.clear()
         return make_response(GOODBYE_TEXT, end_session=True)
 
-    # 2. Остановка музыки.
+    # 2. ╨Ю╤Б╤В╨░╨╜╨╛╨▓╨║╨░ ╨╝╤Г╨╖╤Л╨║╨╕.
     if is_music_stop_command(text):
         return handle_stop_music(state)
 
-    # 3. «Стоп»/«Хватит»: во время музыки останавливаем её и закрываем навык,
-    #    иначе просто выходим.
+    # 3. ┬л╨б╤В╨╛╨┐┬╗/┬л╨е╨▓╨░╤В╨╕╤В┬╗: ╨▓╨╛ ╨▓╤А╨╡╨╝╤П ╨╝╤Г╨╖╤Л╨║╨╕ ╨╛╤Б╤В╨░╨╜╨░╨▓╨╗╨╕╨▓╨░╨╡╨╝ ╨╡╤С ╨╕ ╨╖╨░╨║╤А╤Л╨▓╨░╨╡╨╝ ╨╜╨░╨▓╤Л╨║,
+    #    ╨╕╨╜╨░╤З╨╡ ╨┐╤А╨╛╤Б╤В╨╛ ╨▓╤Л╤Е╨╛╨┤╨╕╨╝.
     if text in _BARE_STOP:
         if state.current is not None:
             return handle_stop_music(state, end_session=True)
@@ -716,7 +1264,7 @@ async def process_update(update: dict[str, Any]) -> dict[str, Any]:
         state.history.clear()
         return make_response(GOODBYE_TEXT, end_session=True)
 
-    # 4. Следующий трек из очереди.
+    # 4. ╨б╨╗╨╡╨┤╤Г╤О╤Й╨╕╨╣ ╤В╤А╨╡╨║ ╨╕╨╖ ╨╛╤З╨╡╤А╨╡╨┤╨╕.
     if text in _NEXT_EXACT:
         if state.queue:
             state.awaiting_music = False
@@ -725,28 +1273,28 @@ async def process_update(update: dict[str, Any]) -> dict[str, Any]:
             return make_response(MUSIC_ASK_TEXT)
         return make_response(MUSIC_EMPTY_QUEUE_TEXT)
 
-    # 5. Если только что спросили «какую песню включить?» — ждём название.
+    # 5. ╨Х╤Б╨╗╨╕ ╤В╨╛╨╗╤М╨║╨╛ ╤З╤В╨╛ ╤Б╨┐╤А╨╛╤Б╨╕╨╗╨╕ ┬л╨║╨░╨║╤Г╤О ╨┐╨╡╤Б╨╜╤О ╨▓╨║╨╗╤О╤З╨╕╤В╤М?┬╗ тАФ ╨╢╨┤╤С╨╝ ╨╜╨░╨╖╨▓╨░╨╜╨╕╨╡.
     if state.awaiting_music:
         if text in _CANCEL_EXACT:
             state.awaiting_music = False
-            return make_response("Хорошо.")
+            return make_response("╨е╨╛╤А╨╛╤И╨╛.")
         query = parse_music_command(text)
         if query is None:
             query = strip_music_filler(text)
         return await handle_music_query(state, query)
 
-    # 6. Новая музыкальная команда.
+    # 6. ╨Э╨╛╨▓╨░╤П ╨╝╤Г╨╖╤Л╨║╨░╨╗╤М╨╜╨░╤П ╨║╨╛╨╝╨░╨╜╨┤╨░.
     music_query = parse_music_command(text)
     if music_query is not None:
         return await handle_music_query(state, music_query)
 
-    # 7. Обычный разговор с LLM.
+    # 7. ╨Ю╨▒╤Л╤З╨╜╤Л╨╣ ╤А╨░╨╖╨│╨╛╨▓╨╛╤А ╤Б LLM.
     tz_name = str(meta.get("timezone") or "")
     return await handle_chat(state, raw_text, tz_name)
 
 
 # ---------------------------------------------------------------------------
-# FastAPI + необязательная страница Gradio
+# FastAPI + ╨╜╨╡╨╛╨▒╤П╨╖╨░╤В╨╡╨╗╤М╨╜╨░╤П ╤Б╤В╤А╨░╨╜╨╕╤Ж╨░ Gradio
 # ---------------------------------------------------------------------------
 
 
@@ -818,7 +1366,7 @@ async def webhook_with_token(token: str, request: Request) -> JSONResponse:
 
 
 def _mount_ui(fastapi_app: FastAPI) -> FastAPI:
-    """Смонтировать простую страницу Gradio на / (нужна для бесплатного Gradio Space на HF)."""
+    """╨б╨╝╨╛╨╜╤В╨╕╤А╨╛╨▓╨░╤В╤М ╨┐╤А╨╛╤Б╤В╤Г╤О ╤Б╤В╤А╨░╨╜╨╕╤Ж╤Г Gradio ╨╜╨░ / (╨╜╤Г╨╢╨╜╨░ ╨┤╨╗╤П ╨▒╨╡╤Б╨┐╨╗╨░╤В╨╜╨╛╨│╨╛ Gradio Space ╨╜╨░ HF)."""
     if not ENABLE_UI:
         @fastapi_app.get("/")
         async def root_status() -> dict[str, Any]:
@@ -838,16 +1386,16 @@ def _mount_ui(fastapi_app: FastAPI) -> FastAPI:
 
         return fastapi_app
 
-    with gr.Blocks(title="Серёжа — навык для Алисы", analytics_enabled=False) as demo:
+    with gr.Blocks(title="╨б╨╡╤А╤С╨╢╨░ тАФ ╨╜╨░╨▓╤Л╨║ ╨┤╨╗╤П ╨Р╨╗╨╕╤Б╤Л", analytics_enabled=False) as demo:
         gr.Markdown(
-            "# Серёжа\n\n"
-            "Голосовой помощник для **Яндекс Станции**: разговор с бесплатной LLM через OpenRouter "
-            "и включение музыки по голосовой команде.\n\n"
-            "**Сервер работает.** Это страница-заглушка для Hugging Face Space: общаться с Серёжей "
-            "нужно голосом через колонку.\n\n"
-            "Скажите колонке: *«Алиса, запусти навык помощник Сережа»*.\n\n"
-            "- Состояние сервера: [`/health`](/health)\n"
-            "- Вебхук для Яндекс Диалогов: `https://<ваш-домен>.hf.space/webhook/<WEBHOOK_SECRET>`"
+            "# ╨б╨╡╤А╤С╨╢╨░\n\n"
+            "╨У╨╛╨╗╨╛╤Б╨╛╨▓╨╛╨╣ ╨┐╨╛╨╝╨╛╤Й╨╜╨╕╨║ ╨┤╨╗╤П **╨п╨╜╨┤╨╡╨║╤Б ╨б╤В╨░╨╜╤Ж╨╕╨╕**: ╤А╨░╨╖╨│╨╛╨▓╨╛╤А ╤Б ╨▒╨╡╤Б╨┐╨╗╨░╤В╨╜╨╛╨╣ LLM ╤З╨╡╤А╨╡╨╖ OpenRouter "
+            "╨╕ ╨▓╨║╨╗╤О╤З╨╡╨╜╨╕╨╡ ╨╝╤Г╨╖╤Л╨║╨╕ ╨┐╨╛ ╨│╨╛╨╗╨╛╤Б╨╛╨▓╨╛╨╣ ╨║╨╛╨╝╨░╨╜╨┤╨╡.\n\n"
+            "**╨б╨╡╤А╨▓╨╡╤А ╤А╨░╨▒╨╛╤В╨░╨╡╤В.** ╨н╤В╨╛ ╤Б╤В╤А╨░╨╜╨╕╤Ж╨░-╨╖╨░╨│╨╗╤Г╤И╨║╨░ ╨┤╨╗╤П Hugging Face Space: ╨╛╨▒╤Й╨░╤В╤М╤Б╤П ╤Б ╨б╨╡╤А╤С╨╢╨╡╨╣ "
+            "╨╜╤Г╨╢╨╜╨╛ ╨│╨╛╨╗╨╛╤Б╨╛╨╝ ╤З╨╡╤А╨╡╨╖ ╨║╨╛╨╗╨╛╨╜╨║╤Г.\n\n"
+            "╨б╨║╨░╨╢╨╕╤В╨╡ ╨║╨╛╨╗╨╛╨╜╨║╨╡: *┬л╨Р╨╗╨╕╤Б╨░, ╨╖╨░╨┐╤Г╤Б╤В╨╕ ╨╜╨░╨▓╤Л╨║ ╨┐╨╛╨╝╨╛╤Й╨╜╨╕╨║ ╨б╨╡╤А╨╡╨╢╨░┬╗*.\n\n"
+            "- ╨б╨╛╤Б╤В╨╛╤П╨╜╨╕╨╡ ╤Б╨╡╤А╨▓╨╡╤А╨░: [`/health`](/health)\n"
+            "- ╨Т╨╡╨▒╤Е╤Г╨║ ╨┤╨╗╤П ╨п╨╜╨┤╨╡╨║╤Б ╨Ф╨╕╨░╨╗╨╛╨│╨╛╨▓: `https://<╨▓╨░╤И-╨┤╨╛╨╝╨╡╨╜>.hf.space/webhook/<WEBHOOK_SECRET>`"
         )
     return gr.mount_gradio_app(fastapi_app, demo, path="/")
 
@@ -859,5 +1407,6 @@ if __name__ == "__main__":
     import uvicorn
 
     port = int(os.getenv("PORT") or os.getenv("GRADIO_SERVER_PORT") or "7860")
-    # access_log выключен, чтобы секрет из пути /webhook/<secret> не попадал в логи.
+    # access_log ╨▓╤Л╨║╨╗╤О╤З╨╡╨╜, ╤З╤В╨╛╨▒╤Л ╤Б╨╡╨║╤А╨╡╤В ╨╕╨╖ ╨┐╤Г╤В╨╕ /webhook/<secret> ╨╜╨╡ ╨┐╨╛╨┐╨░╨┤╨░╨╗ ╨▓ ╨╗╨╛╨│╨╕.
     uvicorn.run(app, host="0.0.0.0", port=port, log_level="info", access_log=False)
+
