@@ -184,7 +184,7 @@ SYSTEM_PROMPT = """Ты — Серёжа, дружелюбный и сообра
 """
 
 WELCOME_TEXT = "Привет! Я Серёжа. Спроси что-нибудь или попроси включить песню."
-FALLBACK_TEXT = "Что-то нейросеть задумалась. Повтори, пожалуйста."
+FALLBACK_TEXT = "Не успел подумать. Скажи ещё разок."
 NO_KEY_TEXT = "Я пока не настроен: не хватает ключа нейросети. Проверь секрет LLM_API_KEY на хостинге."
 POLLINATIONS_ERROR_TEXT = "Не получилось получить ответ от бесплатной нейросети. Попробуй ещё раз чуть позже."
 AUTH_ERROR_TEXT = "Ключ нейросети не подошёл. Проверь секрет LLM_API_KEY на хостинге."
@@ -832,20 +832,24 @@ async def ask_llm(messages: list[dict[str, str]]) -> tuple[Optional[str], Option
         attempts = 2
         for attempt in range(attempts):
             remaining = CHAT_BUDGET_SECONDS - (time.monotonic() - started)
-            if remaining < 0.6:
+            if remaining < 0.5:
                 if last_error is None:
                     last_error = "timeout"
                 return None, last_error
+            # На повторной попытке урезаем историю, чтобы ответ пришёл быстрее.
+            attempt_messages = messages
+            if attempt > 0 and len(messages) > 3:
+                attempt_messages = [messages[0]] + messages[-(min(4, len(messages) - 1)) :]
             try:
                 resp = await asyncio.wait_for(
                     client.chat.completions.create(
                         model=model,
-                        messages=messages,
+                        messages=attempt_messages,
                         temperature=LLM_TEMPERATURE,
-                        max_tokens=220,
+                        max_tokens=180,
                         extra_headers=extra_headers or None,
                     ),
-                    timeout=max(0.5, remaining - 0.2),
+                    timeout=max(0.5, remaining - 0.15),
                 )
                 content = (resp.choices[0].message.content or "").strip()
                 if content:
@@ -863,7 +867,7 @@ async def ask_llm(messages: list[dict[str, str]]) -> tuple[Optional[str], Option
             # Повторяем только при таймауте/пустом ответе и если ещё есть время.
             if last_error not in {"timeout", "empty"}:
                 break
-            if attempt == attempts - 1 or (CHAT_BUDGET_SECONDS - (time.monotonic() - started)) < 1.0:
+            if attempt == attempts - 1 or (CHAT_BUDGET_SECONDS - (time.monotonic() - started)) < 0.8:
                 break
     return None, last_error
 
