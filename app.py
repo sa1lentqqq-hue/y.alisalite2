@@ -170,7 +170,7 @@ logging.basicConfig(
 log = logging.getLogger("serezha")
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
-SYSTEM_PROMPT = """Ты — Серёжа, дружелюбный и сообразительный голосовой помощник в умной колонке «Яндекс Станция». С тобой разговаривают голосом, а твой ответ озвучит Алиса.
+SYSTEM_PROMPT = """Ты — Серёжа, дружелюбный и сообразительный голосовой помощник в умной колонке «Яндекс Станция». Ты общаешься разговорным голосом, а твой ответ будет озвучен.
 
 Правила:
 - Отвечай по-русски, кратко и по делу: обычно 1–3 предложения, максимум около 45 слов.
@@ -179,6 +179,8 @@ SYSTEM_PROMPT = """Ты — Серёжа, дружелюбный и сообра
 - Если не знаешь ответа или не уверен, честно скажи об этом.
 - Не выдумывай факты о пользователе. Не упоминай, что ты языковая модель.
 - Если пользователь просит включить музыку, просто подтверди, что включаешь, или скажи, что не расслышал название.
+- Пиши названия правильно: СССР (не ССР), имена артистов и треков — в понятном виде.
+- Если просят посоветовать музыку, предложи 2-3 конкретных варианта.
 """
 
 WELCOME_TEXT = "Привет! Я Серёжа. Спроси что-нибудь или попроси включить песню."
@@ -827,51 +829,41 @@ async def ask_llm(messages: list[dict[str, str]]) -> tuple[Optional[str], Option
     started = time.monotonic()
     last_error = "other"
     for model in models:
-        remaining = CHAT_BUDGET_SECONDS - (time.monotonic() - started)
-        if remaining <= 0.35:
-            last_error = "timeout"
-            break
-        request_kwargs: dict[str, Any] = {
-            "model": model,
-            "messages": messages,
-            "temperature": LLM_TEMPERATURE,
-            "timeout": remaining,
-        }
-        if LLM_IS_GROQ:
-            # Groq для gpt-oss понимает max_completion_tokens и reasoning_effort;
-            # другим моделям (qwen, llama и т. п.) reasoning_effort не передаём.
-            request_kwargs["max_completion_tokens"] = LLM_MAX_TOKENS
-            if "gpt-oss" in model.lower():
-                request_kwargs["reasoning_effort"] = (
-                    LLM_REASONING_EFFORT if LLM_REASONING_EFFORT in {"low", "medium", "high"} else "low"
+        attempts = 2
+        for attempt in range(attempts):
+            remaining = CHAT_BUDGET_SECONDS - (time.monotonic() - started)
+            if remaining < 0.6:
+                if last_error is None:
+                    last_error = "timeout"
+                return None, last_error
+            try:
+                resp = await asyncio.wait_for(
+                    client.chat.completions.create(
+                        model=model,
+                        messages=messages,
+                        temperature=LLM_TEMPERATURE,
+                        max_tokens=220,
+                        extra_headers=extra_headers or None,
+                    ),
+                    timeout=max(0.5, remaining - 0.2),
                 )
-        else:
-            request_kwargs["max_tokens"] = LLM_MAX_TOKENS
-            if LLM_REASONING_EFFORT:
-                # OpenRouter: reasoning.effort = none отключает «размышления»,
-                # low..high — ограничивают их длину. Передаём через extra_body,
-                # чтобы не зависеть от версии openai и конкретного провайдера.
-                request_kwargs["extra_body"] = {"reasoning": {"effort": LLM_REASONING_EFFORT}}
-        try:
-            completion = await asyncio.wait_for(
-                client.chat.completions.create(**request_kwargs),  # type: ignore[arg-type]
-                timeout=remaining,
-            )
-            content = ""
-            if completion.choices:
-                content = sanitize_tts(completion.choices[0].message.content or "")
-            if content:
-                return content, None
-            last_error = "empty"
-            log.warning("LLM model %s returned empty content", model)
-        except Exception as exc:
-            last_error = _classify_llm_error(exc)
-            log.warning(
-                "LLM request failed: model=%s error=%s (%s: %s)",
-                model, last_error, type(exc).__name__, str(exc)[:300],
-            )
-            # Эти ошибки относятся к ключу/настройкам аккаунта — другие модели не помогут.
-            if last_error in {"auth", "no_key", "privacy", "credits"}:
+                content = (resp.choices[0].message.content or "").strip()
+                if content:
+                    return content, None
+                last_error = "empty"
+                log.warning("LLM model %s returned empty content (attempt %s)", model, attempt + 1)
+            except Exception as exc:
+                last_error = _classify_llm_error(exc)
+                log.warning(
+                    "LLM request failed: model=%s attempt=%s error=%s (%s: %s)",
+                    model, attempt + 1, last_error, type(exc).__name__, str(exc)[:300],
+                )
+                if last_error in {"auth", "no_key", "privacy", "credits", "bad_model"}:
+                    return None, last_error
+            # Повторяем только при таймауте/пустом ответе и если ещё есть время.
+            if last_error not in {"timeout", "empty"}:
+                break
+            if attempt == attempts - 1 or (CHAT_BUDGET_SECONDS - (time.monotonic() - started)) < 1.0:
                 break
     return None, last_error
 
@@ -1013,6 +1005,46 @@ def _clear_playback(state: UserState) -> None:
     state.awaiting_music = False
 
 
+def _music_query_variants(query_norm: str) -> list[str]:
+    variants = [query_norm]
+    q = query_norm.strip()
+    words = q.split()
+    # If user gave just an artist/name, try a more specific music query.
+    if len(words) == 1:
+        variants.append(f"{q} песни")
+        variants.append(f"{q} best songs")
+    # Common translit/name hints
+    low = q.lower()
+    replacements = {
+        "дрейк": "drake",
+        "дрэйк": "drake",
+        "кани вест": "kanye west",
+        "канье вест": "kanye west",
+        "трипи ред": "trippie redd",
+        "триппи ред": "trippie redd",
+        "плейбой карти": "playboi carti",
+        "тейлор свифт": "taylor swift",
+        "билли айлиш": "billie eilish",
+        "уикенд": "the weeknd",
+        "цой": "виктор цой",
+    }
+    for src, dst in replacements.items():
+        if src in low and dst not in low:
+            variants.append((low.replace(src, dst)).strip())
+            break
+    # Also try original without extra punctuation-like noise already removed by norm.
+    # Deduplicate while preserving order.
+    seen = set()
+    out = []
+    for v in variants:
+        vv = " ".join(v.split()).strip()
+        key = vv.lower()
+        if vv and key not in seen:
+            seen.add(key)
+            out.append(vv)
+    return out[:4]
+
+
 async def handle_music_query(state: UserState, query: str) -> dict[str, Any]:
     query_norm = norm(query)
     if not query_norm:
@@ -1020,7 +1052,16 @@ async def handle_music_query(state: UserState, query: str) -> dict[str, Any]:
         return make_response(MUSIC_ASK_TEXT)
     state.awaiting_music = False
     deadline = time.monotonic() + MUSIC_BUDGET_SECONDS
-    track, queue = await search_and_resolve(query_norm, deadline)
+    track: Optional[dict[str, Any]] = None
+    queue: list[dict[str, Any]] = []
+    for variant in _music_query_variants(query_norm):
+        remaining = deadline - time.monotonic()
+        if remaining < 0.6:
+            break
+        track, queue = await search_and_resolve(variant, deadline)
+        if track:
+            query_norm = variant
+            break
     if not track:
         return make_response(MUSIC_FAIL_TEXT)
     token = _new_token()
