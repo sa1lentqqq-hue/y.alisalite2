@@ -155,7 +155,7 @@ AUTO_NEXT = _env_bool("AUTO_NEXT", True)
 ENABLE_UI = _env_bool("ENABLE_UI", True)
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "").strip()
 
-MAX_HISTORY_MESSAGES = max(2, _env_int("MAX_HISTORY_MESSAGES", 10))
+MAX_HISTORY_MESSAGES = max(2, _env_int("MAX_HISTORY_MESSAGES", 6))
 SESSION_TTL_SECONDS = 6 * 60 * 60
 MAX_SESSIONS = 2000
 TRACK_CACHE_TTL = 15 * 60
@@ -832,24 +832,26 @@ async def ask_llm(messages: list[dict[str, str]]) -> tuple[Optional[str], Option
         attempts = 2
         for attempt in range(attempts):
             remaining = CHAT_BUDGET_SECONDS - (time.monotonic() - started)
-            if remaining < 0.5:
+            if remaining < 0.45:
                 if last_error is None:
                     last_error = "timeout"
                 return None, last_error
             # На повторной попытке урезаем историю, чтобы ответ пришёл быстрее.
             attempt_messages = messages
             if attempt > 0 and len(messages) > 3:
-                attempt_messages = [messages[0]] + messages[-(min(4, len(messages) - 1)) :]
+                attempt_messages = [messages[0]] + messages[-(min(2, len(messages) - 1)) :]
+            # Первая попытка: не ждём слишком долго, чтобы оставить время на ретрай.
+            per_attempt = min(max(0.5, remaining - 0.1), 2.6 if attempt == 0 else max(0.5, remaining - 0.1))
             try:
                 resp = await asyncio.wait_for(
                     client.chat.completions.create(
                         model=model,
                         messages=attempt_messages,
                         temperature=LLM_TEMPERATURE,
-                        max_tokens=180,
+                        max_tokens=160,
                         extra_headers=extra_headers or None,
                     ),
-                    timeout=max(0.5, remaining - 0.15),
+                    timeout=per_attempt,
                 )
                 content = (resp.choices[0].message.content or "").strip()
                 if content:
@@ -867,7 +869,7 @@ async def ask_llm(messages: list[dict[str, str]]) -> tuple[Optional[str], Option
             # Повторяем только при таймауте/пустом ответе и если ещё есть время.
             if last_error not in {"timeout", "empty"}:
                 break
-            if attempt == attempts - 1 or (CHAT_BUDGET_SECONDS - (time.monotonic() - started)) < 0.8:
+            if attempt == attempts - 1 or (CHAT_BUDGET_SECONDS - (time.monotonic() - started)) < 0.7:
                 break
     return None, last_error
 
@@ -1011,14 +1013,11 @@ def _clear_playback(state: UserState) -> None:
 
 def _music_query_variants(query_norm: str) -> list[str]:
     variants = [query_norm]
-    q = query_norm.strip()
+    q = " ".join(query_norm.strip().split())
     words = q.split()
-    # If user gave just an artist/name, try a more specific music query.
-    if len(words) == 1:
-        variants.append(f"{q} песни")
-        variants.append(f"{q} best songs")
-    # Common translit/name hints
     low = q.lower()
+
+    # Common translit/name hints
     replacements = {
         "дрейк": "drake",
         "дрэйк": "drake",
@@ -1030,23 +1029,51 @@ def _music_query_variants(query_norm: str) -> list[str]:
         "тейлор свифт": "taylor swift",
         "билли айлиш": "billie eilish",
         "уикенд": "the weeknd",
-        "цой": "виктор цой",
+        "the weekend": "the weeknd",
+        "металлика": "metallica",
+        "линкин парк": "linkin park",
+        "скриптонит": "скриптонит",
+        "моргенштерн": "morgenshtern",
+        "эминем": "eminem",
+        "рианна": "rihanna",
+        "бибер": "justin bieber",
     }
+    # Special: "цой" / "цоя" -> Виктор Цой
+    if "цоя" in low or (low == "цой") or ("цой" in low and "виктор" not in low):
+        variants.append("виктор цой")
+        variants.append("виктор цой группа крови")
+    combined = low
     for src, dst in replacements.items():
-        if src in low and dst not in low:
-            variants.append((low.replace(src, dst)).strip())
-            break
-    # Also try original without extra punctuation-like noise already removed by norm.
+        if src in combined:
+            combined = combined.replace(src, dst)
+    track_map = {"овер": "over", "хотлайн блинг": "hotline bling", "годс план": "god's plan", "нонстоп": "nonstop", "старбой": "starboy"}
+    combined2 = combined
+    for src, dst in track_map.items():
+        if src in combined2:
+            combined2 = combined2.replace(src, dst)
+    if combined != low:
+        variants.append(combined.strip())
+    if combined2 != low:
+        variants.append(combined2.strip())
+
+    # If user gave just an artist/name, try a more specific music query.
+    if len(words) == 1:
+        variants.append(f"{q} песни")
+        variants.append(f"{q} best songs")
+        variants.append(f"{q} хиты")
+    elif len(words) == 2:
+        variants.append(f"{q} песня")
+
     # Deduplicate while preserving order.
     seen = set()
     out = []
     for v in variants:
-        vv = " ".join(v.split()).strip()
+        vv = " ".join(str(v).split()).strip()
         key = vv.lower()
         if vv and key not in seen:
             seen.add(key)
             out.append(vv)
-    return out[:4]
+    return out[:6]
 
 
 async def handle_music_query(state: UserState, query: str) -> dict[str, Any]:
