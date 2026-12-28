@@ -787,25 +787,34 @@ async def ask_llm(messages: list[dict[str, str]]) -> tuple[Optional[str], Option
                     "model": DEFAULT_POLLINATIONS_MODEL,
                     "messages": messages,
                     "temperature": LLM_TEMPERATURE,
+                    "max_tokens": 180,
                 }
                 req_data = json.dumps(data).encode("utf-8")
-                req = urllib.request.Request(url, data=req_data, headers={"Content-Type": "application/json"})
-                try:
-                    with urllib.request.urlopen(req, timeout=CHAT_BUDGET_SECONDS) as resp:
-                        txt = resp.read().decode("utf-8", errors="ignore")
-                        try:
-                            payload = json.loads(txt)
-                            choices = payload.get("choices") or []
-                            if choices and choices[0].get("message"):
-                                content = sanitize_tts(choices[0]["message"].get("content", ""))
-                                if content:
-                                    return content
-                        except Exception:
-                            pass
+                for attempt in range(2):
+                    req = urllib.request.Request(
+                        url,
+                        data=req_data,
+                        headers={
+                            "Content-Type": "application/json",
+                            "Accept": "application/json",
+                            "User-Agent": "serezha-skill/1.0",
+                        },
+                        method="POST",
+                    )
+                    try:
+                        with urllib.request.urlopen(req, timeout=max(2.0, CHAT_BUDGET_SECONDS - 0.2)) as resp:
+                            body = json.loads(resp.read().decode("utf-8"))
+                        text = (body.get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
+                        if text:
+                            return text
+                    except Exception as e:
+                        err = str(e)[:200]
+                        log.warning("Pollinations attempt %s failed: %s", attempt + 1, err)
+                        if ("429" in err or "402" in err) and attempt == 0 and (time.monotonic() - started) < (CHAT_BUDGET_SECONDS - 1.2):
+                            time.sleep(1.0)
+                            continue
                         return None
-                except Exception as e:
-                    log.warning("Pollinations urllib failed: %s", str(e)[:200])
-                    return None
+                return None
 
             content = await asyncio.to_thread(pollinations_request)
             if content:
