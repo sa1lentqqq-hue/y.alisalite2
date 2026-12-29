@@ -161,8 +161,8 @@ def llm_models() -> list[str]:
 
 
 CHAT_BUDGET_SECONDS = _clamp(_env_float("CHAT_BUDGET_SECONDS", 4.0), 1.0, 4.3)
-MUSIC_BUDGET_SECONDS = _clamp(_env_float("MUSIC_BUDGET_SECONDS", 3.8), 1.5, 4.3)
-MUSIC_FLAT_WAIT_SECONDS = _clamp(_env_float("MUSIC_FLAT_WAIT_SECONDS", 1.0), 0.5, 3.0)
+MUSIC_BUDGET_SECONDS = _clamp(_env_float("MUSIC_BUDGET_SECONDS", 4.1), 1.5, 4.3)
+MUSIC_FLAT_WAIT_SECONDS = _clamp(_env_float("MUSIC_FLAT_WAIT_SECONDS", 2.2), 0.5, 3.5)
 
 ENABLE_YOUTUBE = _env_bool("ENABLE_YOUTUBE", True)
 AUTO_NEXT = _env_bool("AUTO_NEXT", True)
