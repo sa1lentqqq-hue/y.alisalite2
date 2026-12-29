@@ -684,7 +684,7 @@ def _itunes_search(query: str, limit: int = 3) -> list[dict[str, Any]]:
 async def search_and_resolve(
     query: str, deadline: float
 ) -> tuple[Optional[dict[str, Any]], list[dict[str, Any]]]:
-    """Найти трек. Приоритет: YouTube (каталог), потом SoundCloud, потом iTunes preview."""
+    """Найти трек. Приоритет: быстрый стабильный iTunes (прямой URL), затем yt-dlp."""
     query = norm(query)
     if not query:
         return None, []
@@ -693,13 +693,28 @@ async def search_and_resolve(
     if isinstance(cached, dict):
         return dict(cached["track"]), [dict(c) for c in cached["queue"]]
 
-    # For music we prefer YouTube first (better RU catalog), then SoundCloud.
+    chosen: Optional[dict[str, Any]] = None
+    track: Optional[dict[str, Any]] = None
+    queue: list[dict[str, Any]] = []
+
+    # 1) Fast path: iTunes preview (public HTTPS URL, works reliably for Yandex AudioPlayer).
+    try:
+        itunes = await asyncio.wait_for(asyncio.to_thread(_itunes_search, query, 3), timeout=min(2.0, max(0.8, deadline - time.monotonic() - 0.2)))
+    except Exception as exc:
+        log.warning("itunes search failed for %r: %s", query, str(exc)[:180])
+        itunes = []
+    if itunes:
+        track = dict(itunes[0])
+        track["title"] = track.get("title") or query
+        _cache_set(f"track:{query}", {"track": track, "queue": []}, TRACK_CACHE_TTL)
+        log.info("music resolved via itunes: query=%r -> %r", query, track.get("title"))
+        return dict(track), []
+
+    # 2) Slow fallback: yt-dlp (may return full track, but slower/less reliable on Render).
     sources = (["youtube"] if ENABLE_YOUTUBE else []) + ["soundcloud"]
     scored: list[dict[str, Any]] = []
-
-    # Search sequentially with small per-source budget to be stable on Render.
     for source in sources:
-        if deadline - time.monotonic() < 1.2:
+        if deadline - time.monotonic() < 1.0:
             break
         cache_key = f"flat:{source}:{query}"
         cached_flat = _cache_get(cache_key, now)
@@ -708,7 +723,7 @@ async def search_and_resolve(
             found = cached_flat
         else:
             try:
-                per = min(2.0, max(0.8, deadline - time.monotonic() - 0.8))
+                per = min(1.5, max(0.7, deadline - time.monotonic() - 0.6))
                 found = await asyncio.wait_for(asyncio.to_thread(_flat_search, source, query), timeout=per)
                 _cache_set(cache_key, [dict(c) for c in (found or [])], FLAT_CACHE_TTL)
             except Exception as exc:
@@ -718,13 +733,8 @@ async def search_and_resolve(
             item = dict(c)
             item["score"] = score_candidate(query, item)
             scored.append(item)
-        # If we already have good candidates from first source, don't waste time.
         if any(float(c.get("score", 0)) >= 0.45 for c in scored):
             break
-
-    chosen: Optional[dict[str, Any]] = None
-    track: Optional[dict[str, Any]] = None
-    queue: list[dict[str, Any]] = []
 
     if scored:
         scored.sort(key=lambda c: c.get("score", 0.0), reverse=True)
@@ -736,8 +746,7 @@ async def search_and_resolve(
                 continue
             seen.add(key)
             candidates.append(c)
-
-        for cand in candidates[:3]:
+        for cand in candidates[:2]:
             if deadline - time.monotonic() <= 0.3:
                 break
             try:
@@ -746,38 +755,6 @@ async def search_and_resolve(
                 break
             except Exception as exc:
                 log.warning("extract %s failed for %r: %s: %s", cand.get("source"), query, type(exc).__name__, str(exc)[:180])
-
-        if track and chosen:
-            known_titles = [norm(track.get("title", "")), norm(chosen.get("title", ""))]
-            known_titles = [t for t in known_titles if t]
-            for c in candidates:
-                if _candidate_key(c) == _candidate_key(chosen):
-                    continue
-                if c.get("score", 0.0) < 0.3:
-                    continue
-                duration = float(c.get("duration") or 0)
-                if duration and duration < 45:
-                    continue
-                title_norm = norm(c.get("title", ""))
-                if _is_similar_title(title_norm, known_titles):
-                    continue
-                known_titles.append(title_norm)
-                queue.append({k: c.get(k) for k in ("source", "url", "title", "channel", "duration", "score")})
-                if len(queue) >= 4:
-                    break
-
-    # Fallback: iTunes preview (stable direct mp3). Better than nothing when yt-dlp fails.
-    if track is None:
-        try:
-            itunes = await asyncio.wait_for(asyncio.to_thread(_itunes_search, query, 3), timeout=min(2.5, max(0.8, deadline - time.monotonic())))
-        except Exception as exc:
-            log.warning("itunes fallback failed for %r: %s", query, str(exc)[:180])
-            itunes = []
-        if itunes:
-            track = dict(itunes[0])
-            track["title"] = track.get("title") or query
-            queue = []
-            log.info("music resolved via itunes preview: query=%r -> %r", query, track.get("title"))
 
     if track is None:
         return None, []
