@@ -702,6 +702,73 @@ def _llm_default_headers() -> dict[str, str]:
 
 
 # ---------------------------------------------------------------------------
+# News (RSS, free)
+# ---------------------------------------------------------------------------
+
+NEWS_HEADERS = {"User-Agent": "SerezhaSkill/1.0 (news)"}
+NEWS_FEEDS = [
+    ("Onliner", "https://www.onliner.by/feed"),
+    ("Lenta.ru", "https://lenta.ru/rss"),
+]
+
+def _is_news_request(text: str) -> bool:
+    t = norm(text)
+    return any(w in t for w in ["??????", "??? ??????", "??? ??????????", "?????", "?????????? ?"])
+
+def _news_city_from_text(text: str) -> Optional[str]:
+    low = str(text or "").lower()
+    m = re.search(r"\b(?:?|??|??)\s+([a-z?-??\-\s]{2,30}?)(?:\s+??????|\s+???????|\?|$)", low)
+    if m:
+        city = re.sub(r"\s+", " ", m.group(1).strip(" .,!?:;"))
+        bad = {"????","??????","??????","????????","??????","????????","???????"}
+        if city and city not in bad:
+            return city
+    if "??????" in low:
+        return "????????"
+    return None
+
+def _fetch_news_answer(text: str) -> Optional[str]:
+    if not _is_news_request(text):
+        return None
+    city = _news_city_from_text(text)
+    items: list[str] = []
+    try:
+        for source, url in NEWS_FEEDS:
+            try:
+                req = urllib.request.Request(url, headers=NEWS_HEADERS)
+                with urllib.request.urlopen(req, timeout=2.0) as resp:
+                    xml = resp.read().decode("utf-8", "ignore")
+            except Exception:
+                continue
+            # very small RSS parser
+            for block in re.findall(r"<item\b[\s\S]*?</item>", xml, flags=re.IGNORECASE)[:20]:
+                title = re.search(r"<title>([\s\S]*?)</title>", block, flags=re.IGNORECASE)
+                if not title:
+                    continue
+                t = html.unescape(re.sub(r"<!\[CDATA\[|\]\]>|<[^>]+>", " ", title.group(1)))
+                t = re.sub(r"\s+", " ", t).strip(" -:|")
+                if not t:
+                    continue
+                if city:
+                    if city.lower() not in t.lower():
+                        continue
+                items.append(t[:120])
+                if len(items) >= 3:
+                    break
+            if len(items) >= 3:
+                break
+        if not items and city:
+            return f"?????? ?????????? ?????? ??? {city} ?????? ?? ?????. ???? ??????? ????? ??????? ???????? ??? ????."
+        if not items:
+            return "?? ??????? ?????? ???????? ???????. ???????? ???? ?????."
+        prefix = f"??????? ???????{(' ?? ' + city) if city else ''}: "
+        return prefix + ". ".join(items[:3]) + "."
+    except Exception as e:
+        log.warning("News fetch failed: %s", str(e)[:200])
+        return "?? ?????????? ???????? ??????? ??????."
+
+
+# ---------------------------------------------------------------------------
 # Weather (Open-Meteo, free)
 # ---------------------------------------------------------------------------
 
@@ -1276,6 +1343,18 @@ async def handle_chat(state: UserState, user_text: str, tz_name: str) -> dict[st
         state.history.append({"role": "assistant", "content": weather})
         state.history = state.history[-MAX_HISTORY_MESSAGES:]
         return make_response(weather)
+
+    # ??????? (RSS).
+    try:
+        news = await asyncio.to_thread(_fetch_news_answer, user_text)
+    except Exception:
+        news = None
+    if news:
+        user_message = {"role": "user", "content": user_text[:1000]}
+        state.history.append(user_message)
+        state.history.append({"role": "assistant", "content": news})
+        state.history = state.history[-MAX_HISTORY_MESSAGES:]
+        return make_response(news)
 
     user_message = {"role": "user", "content": user_text[:1000]}
     system_content = SYSTEM_PROMPT + "\n\n" + _time_note(tz_name)
