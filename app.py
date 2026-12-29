@@ -532,11 +532,32 @@ def _extract_track(candidate: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _probe_stream_url(url: str) -> bool:
+    try:
+        req = urllib.request.Request(url, method="GET", headers={"User-Agent": "Mozilla/5.0", "Range": "bytes=0-1"})
+        with urllib.request.urlopen(req, timeout=2.0) as resp:
+            ctype = (resp.headers.get("Content-Type") or "").lower()
+            # Accept audio/video streams and octet-stream; reject obvious HTML/error pages.
+            if "text/html" in ctype:
+                return False
+            return True
+    except Exception:
+        # Some hosts dislike range probes; don't hard-fail.
+        return True
+
 async def _async_extract(candidate: dict[str, Any], deadline: float) -> dict[str, Any]:
     remaining = deadline - time.monotonic()
     if remaining <= 0.25:
         raise asyncio.TimeoutError("no time left for extraction")
-    return await asyncio.wait_for(asyncio.to_thread(_extract_track, candidate), timeout=remaining)
+    track = await asyncio.wait_for(asyncio.to_thread(_extract_track, candidate), timeout=remaining)
+    url = str(track.get("url") or "")
+    if url.startswith("https://"):
+        # quick sanity check when we have a bit of time left
+        if deadline - time.monotonic() > 0.8:
+            ok = await asyncio.to_thread(_probe_stream_url, url)
+            if not ok:
+                raise ValueError("stream probe failed")
+    return track
 
 
 def _candidate_key(candidate: dict[str, Any]) -> tuple[str, str]:
