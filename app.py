@@ -1174,11 +1174,14 @@ def chat_error_text(error: Optional[str]) -> str:
 def make_response(
     text: str = "",
     end_session: bool = False,
-    directives: Optional[dict[str, Any]] = None,
+    directives: Any = None,
 ) -> dict[str, Any]:
     response: dict[str, Any] = {"text": str(text or "")[:1024], "end_session": bool(end_session)}
     if directives:
-        response["directives"] = directives
+        if isinstance(directives, dict):
+            response["directives"] = [directives]
+        elif isinstance(directives, list):
+            response["directives"] = directives
     return {"response": response, "version": "1.0"}
 
 
@@ -1194,25 +1197,32 @@ def build_play_directive(
     track: dict[str, Any], token: str, expected_previous_token: Optional[str] = None
 ) -> dict[str, Any]:
     stream: dict[str, Any] = {"url": track["url"], "offset_ms": 0, "token": token}
+    play_behavior = "REPLACE"
     if expected_previous_token:
-        stream["expected_previous_token"] = expected_previous_token
+        # enqueue next track
+        play_behavior = "REPLACE_ENQUEUED"
     metadata: dict[str, Any] = {"title": clean_meta(track.get("title"), 110) or "Трек"}
     if track.get("sub_title"):
         metadata["sub_title"] = clean_meta(track.get("sub_title"), 90)
     if track.get("art"):
         metadata["art"] = {"url": track["art"]}
-    return {"audio_player": {"action": "Play", "item": {"stream": stream, "metadata": metadata}}}
+    return {
+        "type": "AudioPlayer.Play",
+        "audio_player": {
+            "play_behavior": play_behavior,
+            "item": {"stream": stream, "metadata": metadata},
+        },
+    }
 
 
 def build_stop_directive(track: Optional[dict[str, Any]] = None) -> dict[str, Any]:
-    # По схеме документации item обязателен и для Stop; плеер использует только action.
     url = (track or {}).get("url") or "https://example.com/"
     token = (track or {}).get("token") or "stop"
     item: dict[str, Any] = {"stream": {"url": url, "offset_ms": 0, "token": token}}
     title = clean_meta((track or {}).get("title"), 110)
     if title:
         item["metadata"] = {"title": title}
-    return {"audio_player": {"action": "Stop", "item": item}}
+    return {"type": "AudioPlayer.Stop"}
 
 
 def track_announcement(track: dict[str, Any]) -> str:
