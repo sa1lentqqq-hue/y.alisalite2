@@ -701,6 +701,86 @@ def _llm_default_headers() -> dict[str, str]:
     return {"X-Title": os.getenv("LLM_APP_NAME", "Serezha Yandex Skill").strip() or "Serezha Yandex Skill"}
 
 
+# ---------------------------------------------------------------------------
+# Weather (Open-Meteo, free)
+# ---------------------------------------------------------------------------
+
+WEATHER_HEADERS = {"User-Agent": "SerezhaSkill/1.0 (weather)"}
+
+def _http_get_json(url: str, timeout: float = 2.5) -> dict[str, Any]:
+    req = urllib.request.Request(url, headers=WEATHER_HEADERS)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8", "ignore"))
+
+def _weather_city_from_text(text: str) -> Optional[str]:
+    q = str(text or "").strip()
+    low = q.lower()
+    m = re.search(r"\b(?:в|во|для|по)\s+([a-zа-яё\-\s]{2,40}?)(?:\s+сейчас|\s+сегодня|\s+завтра|\?|$)", low, flags=re.IGNORECASE)
+    if m:
+        city = m.group(1).strip(" .,!?:;")
+        city = re.sub(r"\s+", " ", city)
+        bad = {"городе", "город", "улице", "доме", "районе", "области", "сейчас", "сегодня", "завтра", "мне", "тебя"}
+        if city and city not in bad and len(city) <= 40:
+            return city
+    if "бобруй" in low:
+        return "Бобруйск"
+    return None
+
+def _is_weather_request(text: str) -> bool:
+    t = norm(text)
+    return any(w in t for w in ["погод", "температур", "градус", "дожд", "снег", "ветер", "прогноз"])
+
+def _fetch_weather_answer(text: str) -> Optional[str]:
+    if not _is_weather_request(text):
+        return None
+    city = _weather_city_from_text(text)
+    if not city:
+        if "погод" in norm(text):
+            return "Скажи город, и я подскажу погоду. Например: какая погода в Бобруйске."
+        return None
+    try:
+        geo_url = "https://geocoding-api.open-meteo.com/v1/search?name=" + urllib.parse.quote(city) + "&count=1&language=ru&format=json"
+        geo = _http_get_json(geo_url, timeout=2.3)
+        results = geo.get("results") or []
+        if not results:
+            return f"Не нашёл город {city}. Скажи город точнее."
+        g = results[0]
+        lat = g.get("latitude"); lon = g.get("longitude")
+        name = g.get("name") or city
+        country = g.get("country") or ""
+        wurl = (
+            "https://api.open-meteo.com/v1/forecast?latitude=" + str(lat) + "&longitude=" + str(lon) +
+            "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&wind_speed_unit=ms&timezone=auto"
+        )
+        w = _http_get_json(wurl, timeout=2.5)
+        cur = w.get("current") or {}
+        temp = cur.get("temperature_2m")
+        feels = cur.get("apparent_temperature")
+        wind = cur.get("wind_speed_10m")
+        code = int(cur.get("weather_code") or 0)
+        desc_map = {
+            0:"ясно",1:"в основном ясно",2:"переменная облачность",3:"пасмурно",
+            45:"туман",48:"туман",51:"моросящий дождь",53:"моросящий дождь",55:"моросящий дождь",
+            61:"небольшой дождь",63:"дождь",65:"сильный дождь",71:"небольшой снег",73:"снег",75:"сильный снег",
+            80:"ливень",81:"ливень",82:"сильный ливень",95:"гроза",96:"гроза с градом",99:"гроза с градом"
+        }
+        desc = desc_map.get(code, "погода меняется")
+        place = name + (f", {country}" if country else "")
+        parts = [f"Сейчас в {place} {desc}."]
+        if temp is not None:
+            t = round(float(temp))
+            parts.append(f"Температура {t} градусов.")
+        if feels is not None:
+            f = round(float(feels))
+            parts.append(f"Ощущается как {f}.")
+        if wind is not None:
+            parts.append(f"Ветер {round(float(wind))} метров в секунду.")
+        return " ".join(parts)
+    except Exception as e:
+        log.warning("Weather fetch failed: %s", str(e)[:200])
+        return "Не получилось узнать погоду сейчас. Попробуй ещё раз чуть позже."
+
+
 def get_llm_client() -> Optional[openai.AsyncOpenAI]:
     global _llm_client
     if LLM_API_KEY:
@@ -1185,6 +1265,18 @@ async def handle_audio_event(event_type: str, state: UserState) -> dict[str, Any
 
 
 async def handle_chat(state: UserState, user_text: str, tz_name: str) -> dict[str, Any]:
+    # Быстрый ответ про погоду (реальные данные).
+    try:
+        weather = await asyncio.to_thread(_fetch_weather_answer, user_text)
+    except Exception:
+        weather = None
+    if weather:
+        user_message = {"role": "user", "content": user_text[:1000]}
+        state.history.append(user_message)
+        state.history.append({"role": "assistant", "content": weather})
+        state.history = state.history[-MAX_HISTORY_MESSAGES:]
+        return make_response(weather)
+
     user_message = {"role": "user", "content": user_text[:1000]}
     system_content = SYSTEM_PROMPT + "\n\n" + _time_note(tz_name)
     messages: list[dict[str, str]] = [{"role": "system", "content": system_content}]
@@ -1197,20 +1289,6 @@ async def handle_chat(state: UserState, user_text: str, tz_name: str) -> dict[st
     state.history.append({"role": "assistant", "content": answer})
     state.history = state.history[-MAX_HISTORY_MESSAGES:]
     return make_response(answer)
-
-
-# ---------------------------------------------------------------------------
-# Обработка запроса Алисы
-# ---------------------------------------------------------------------------
-
-
-def _user_id_from(session: dict[str, Any]) -> str:
-    user = session.get("user") if isinstance(session, dict) else None
-    if isinstance(user, dict) and user.get("user_id"):
-        return str(user["user_id"])
-    if isinstance(session, dict) and session.get("user_id"):
-        return str(session["user_id"])
-    return "anonymous"
 
 
 async def process_update(update: dict[str, Any]) -> dict[str, Any]:
