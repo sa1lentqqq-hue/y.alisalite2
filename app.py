@@ -1245,7 +1245,11 @@ def strip_music_filler(text: str) -> str:
         if new_value == value:
             break
         value = new_value
-    return value
+    # extra cleanup for common phrases
+    value = re.sub(r"^(?:любую|любой|какую[-\s]?нибудь|какой[-\s]?нибудь|какую|какой|что[-\s]?нибудь)\s+", "", value, flags=re.IGNORECASE).strip()
+    value = re.sub(r"^(?:песню|песенка|песенку|трек|музыку|музыка)\s+", "", value, flags=re.IGNORECASE).strip()
+    value = re.sub(r"^(?:песню|трек|музыку)\s+", "", value, flags=re.IGNORECASE).strip()
+    return value.strip(" ,.-")
 
 
 def is_what_playing_command(text: str) -> bool:
@@ -1308,6 +1312,19 @@ def _music_query_variants(query_norm: str) -> list[str]:
         variants.append("виктор цой")
         variants.append("виктор цой группа крови")
     combined = low
+    # common russian name/typo fixes
+    extra = {
+        "дрейка": "drake", "дрэйка": "drake", "дрейк": "drake",
+        "моргенштерна": "morgenshtern", "моргенштерн": "morgenshtern", "морген": "morgenshtern",
+        "кадиллак": "cadillac", "кадилак": "cadillac",
+        "цоя": "виктор цой", "цою": "виктор цой", "цой": "виктор цой",
+        "кино": "кино",
+        "билли айлиш": "billie eilish",
+        "уикенд": "the weeknd", "викенд": "the weeknd",
+    }
+    for src, dst in extra.items():
+        if src in combined:
+            combined = combined.replace(src, dst)
     for src, dst in replacements.items():
         if src in combined:
             combined = combined.replace(src, dst)
