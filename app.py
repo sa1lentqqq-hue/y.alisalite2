@@ -1176,7 +1176,8 @@ def _new_token() -> str:
 def build_play_directive(
     track: dict[str, Any], token: str, expected_previous_token: Optional[str] = None
 ) -> dict[str, Any]:
-    stream: dict[str, Any] = {"url": track["url"], "offset_ms": 0, "token": token}
+    url = str(track["url"])
+    stream: dict[str, Any] = {"url": url, "stream_url": url, "offset_ms": 0, "token": token}
     play_behavior = "REPLACE"
     if expected_previous_token:
         # enqueue next track
