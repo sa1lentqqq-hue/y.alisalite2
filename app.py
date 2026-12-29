@@ -188,20 +188,20 @@ SYSTEM_PROMPT = """Ты — Серёжа, дружелюбный и сообра
 
 Правила:
 - Отвечай по-русски, живо и по-дружески, на «ты». Не представляйся заново в каждом ответе.
-- Обычно отвечай кратко: 1–3 предложения. Если пользователь просит сказку, историю, анекдот подробнее или «продолжай» — рассказывай длиннее (до 120 слов), но одним связным куском.
+- Отвечай по делу: на простой вопрос — коротко (1-3 предложения), на просьбу объяснить/рассказать/сравнить — понятно и развернуто (до 120 слов).
+- Если просят сказку, историю, анекдот или «продолжай» — рассказывай интересно и связно (до 120 слов). Если история не закончена, закончи фразой «Хочешь, продолжу?».
 - Пиши только обычный текст для озвучки: без Markdown, списков, ссылок, таблиц, смайликов и лишних символов.
-- Если не знаешь ответа или не уверен, честно скажи об этом.
+- Если не знаешь точный факт, честно скажи.
 - Не выдумывай факты о пользователе. Не упоминай, что ты языковая модель.
 - Если пользователь просит включить музыку, просто подтверди, что включаешь, или скажи, что не расслышал название.
 - Пиши названия правильно: СССР (не ССР), имена артистов и треков — в понятном виде.
 - Если просят посоветовать музыку, предложи 2-3 конкретных варианта.
-- Если рассказываешь сказку или историю и она не закончилась, закончи кусок фразой вроде «Хочешь, продолжу?».
 """
 
 WELCOME_TEXT = "Привет! Я Серёжа. Спроси что-нибудь или попроси включить песню."
-FALLBACK_TEXT = "Не успел подумать. Скажи ещё разок."
+FALLBACK_TEXT = "Не получилось ответить быстро. Скажи короче или повтори вопрос."
 NO_KEY_TEXT = "Я пока не настроен: не хватает ключа нейросети. Проверь секрет LLM_API_KEY на хостинге."
-POLLINATIONS_ERROR_TEXT = "Не получилось получить ответ от бесплатной нейросети. Попробуй ещё раз чуть позже."
+POLLINATIONS_ERROR_TEXT = "Сейчас нейросеть не отвечает. Попробуй ещё раз."
 AUTH_ERROR_TEXT = "Ключ нейросети не подошёл. Проверь секрет LLM_API_KEY на хостинге."
 BAD_MODEL_TEXT = "Модель нейросети недоступна. Проверь переменную LLM_MODEL."
 RATE_LIMIT_TEXT = "Лимит бесплатной нейросети исчерпан. Попробуй чуть позже."
@@ -623,14 +623,10 @@ async def _async_extract(candidate: dict[str, Any], deadline: float) -> dict[str
     remaining = deadline - time.monotonic()
     if remaining <= 0.25:
         raise asyncio.TimeoutError("no time left for extraction")
-    track = await asyncio.wait_for(asyncio.to_thread(_extract_track, candidate), timeout=remaining)
+    track = await asyncio.wait_for(asyncio.to_thread(_extract_track, candidate), timeout=max(0.5, remaining))
     url = str(track.get("url") or "")
-    if url.startswith("https://"):
-        # quick sanity check when we have a bit of time left
-        if deadline - time.monotonic() > 0.8:
-            ok = await asyncio.to_thread(_probe_stream_url, url)
-            if not ok:
-                raise ValueError("stream probe failed")
+    if not url.startswith(("http://", "https://")):
+        raise ValueError("no stream url")
     return track
 
 
@@ -651,14 +647,41 @@ def _is_similar_title(title_norm: str, known: list[str]) -> bool:
     return False
 
 
+def _itunes_search(query: str, limit: int = 3) -> list[dict[str, Any]]:
+    """Fallback: iTunes preview (30-90s) — стабильный прямой mp3 URL."""
+    q = urllib.parse.quote(query)
+    url = f"https://itunes.apple.com/search?term={q}&media=music&limit={limit}&country=RU"
+    req = urllib.request.Request(url, headers={"User-Agent": "serezha-skill/1.0"})
+    with urllib.request.urlopen(req, timeout=2.5) as resp:
+        data = json.loads(resp.read().decode("utf-8", "ignore"))
+    out = []
+    for item in data.get("results") or []:
+        preview = str(item.get("previewUrl") or "").strip()
+        if not preview.startswith("http"):
+            continue
+        title = clean_meta(item.get("trackName"), 120)
+        artist = clean_meta(item.get("artistName"), 80)
+        art = str(item.get("artworkUrl100") or "").replace("100x100bb", "300x300bb")
+        if art.startswith("http://"):
+            art = "https://" + art[7:]
+        if not title:
+            continue
+        out.append({
+            "url": preview,
+            "title": title,
+            "sub_title": artist,
+            "art": art if art.startswith("https://") else "",
+            "source": "itunes",
+            "duration": float(item.get("trackTimeMillis") or 0) / 1000.0,
+            "webpage_url": str(item.get("trackViewUrl") or ""),
+        })
+    return out
+
+
 async def search_and_resolve(
     query: str, deadline: float
 ) -> tuple[Optional[dict[str, Any]], list[dict[str, Any]]]:
-    """Найти трек по запросу и вернуть (разрешённый трек, очередь кандидатов).
-
-    Поиск SoundCloud и YouTube идёт параллельно; ссылки извлекаются только для
-    победителя (и, при быстрой ошибке, для запасного кандидата).
-    """
+    """Найти трек. Приоритет: YouTube (каталог), потом SoundCloud, потом iTunes preview."""
     query = norm(query)
     if not query:
         return None, []
@@ -667,119 +690,100 @@ async def search_and_resolve(
     if isinstance(cached, dict):
         return dict(cached["track"]), [dict(c) for c in cached["queue"]]
 
-    sources = ["soundcloud"] + (["youtube"] if ENABLE_YOUTUBE else [])
+    # For music we prefer YouTube first (better RU catalog), then SoundCloud.
+    sources = (["youtube"] if ENABLE_YOUTUBE else []) + ["soundcloud"]
     scored: list[dict[str, Any]] = []
-    tasks: list[tuple[str, asyncio.Task[list[dict[str, Any]]]]] = []
 
+    # Search sequentially with small per-source budget to be stable on Render.
     for source in sources:
+        if deadline - time.monotonic() < 1.2:
+            break
         cache_key = f"flat:{source}:{query}"
         cached_flat = _cache_get(cache_key, now)
+        found = None
         if isinstance(cached_flat, list):
-            for c in cached_flat:
-                item = dict(c)
-                item["score"] = score_candidate(query, item)
-                scored.append(item)
+            found = cached_flat
         else:
-            task = asyncio.create_task(asyncio.to_thread(_flat_search, source, query))
-            tasks.append((source, task))
-
-    if tasks:
-        wait_for = max(0.0, min(MUSIC_FLAT_WAIT_SECONDS, deadline - time.monotonic() - 0.35))
-        if wait_for > 0:
-            await asyncio.wait([t for _, t in tasks], timeout=wait_for)
-        for source, task in tasks:
-            if not task.done():
-                task.cancel()
-                log.info("flat search %s timed out for %r", source, query)
-                continue
             try:
-                found = task.result()
-            except Exception as exc:  # yt-dlp может бросить что угодно
+                per = min(2.0, max(0.8, deadline - time.monotonic() - 0.8))
+                found = await asyncio.wait_for(asyncio.to_thread(_flat_search, source, query), timeout=per)
+                _cache_set(cache_key, [dict(c) for c in (found or [])], FLAT_CACHE_TTL)
+            except Exception as exc:
                 log.warning("flat search %s failed for %r: %s: %s", source, query, type(exc).__name__, str(exc)[:200])
-                continue
-            cleaned = [dict(c) for c in (found or [])]
-            _cache_set(f"flat:{source}:{query}", cleaned, FLAT_CACHE_TTL)
-            for c in cleaned:
-                item = dict(c)
-                item["score"] = score_candidate(query, item)
-                scored.append(item)
-
-    if not scored:
-        return None, []
-
-    scored.sort(key=lambda c: c.get("score", 0.0), reverse=True)
-    best_sc = next((c for c in scored if c["source"] == "soundcloud"), None)
-    best_yt = next((c for c in scored if c["source"] == "youtube"), None)
-    if best_sc is None:
-        first = best_yt
-    elif best_yt is None:
-        first = best_sc
-    elif best_yt["score"] >= best_sc["score"] + 0.08:
-        first = best_yt
-    else:
-        first = best_sc
-    if first is None:
-        return None, []
-
-    other = best_yt if first["source"] == "soundcloud" else best_sc
-    attempt_order: list[dict[str, Any]] = [first]
-    if other is not None and other is not first:
-        attempt_order.append(other)
-    for c in scored:
-        if c is not first and c is not other:
-            attempt_order.append(c)
-    seen: set[tuple[str, str]] = set()
-    candidates: list[dict[str, Any]] = []
-    for c in attempt_order:
-        key = _candidate_key(c)
-        if key in seen:
-            continue
-        seen.add(key)
-        candidates.append(c)
+                found = []
+        for c in (found or []):
+            item = dict(c)
+            item["score"] = score_candidate(query, item)
+            scored.append(item)
+        # If we already have good candidates from first source, don't waste time.
+        if any(float(c.get("score", 0)) >= 0.45 for c in scored):
+            break
 
     chosen: Optional[dict[str, Any]] = None
     track: Optional[dict[str, Any]] = None
-    for cand in candidates:
-        if deadline - time.monotonic() <= 0.25:
-            break
-        try:
-            track = await _async_extract(cand, deadline)
-            chosen = cand
-            break
-        except Exception as exc:
-            log.warning(
-                "extract %s failed for %r: %s: %s",
-                cand.get("source"), query, type(exc).__name__, str(exc)[:180],
-            )
-    if track is None or chosen is None:
-        return None, []
-
-    known_titles = [norm(track.get("title", "")), norm(chosen.get("title", ""))]
-    known_titles = [t for t in known_titles if t]
     queue: list[dict[str, Any]] = []
-    for c in sorted(scored, key=lambda x: x.get("score", 0.0), reverse=True):
-        if _candidate_key(c) == _candidate_key(chosen):
-            continue
-        if c.get("score", 0.0) < 0.3:
-            continue
-        duration = float(c.get("duration") or 0)
-        if duration and duration < 45:
-            continue
-        title_norm = norm(c.get("title", ""))
-        if _is_similar_title(title_norm, known_titles):
-            continue
-        known_titles.append(title_norm)
-        queue.append({k: c.get(k) for k in ("source", "url", "title", "channel", "duration", "score")})
-        if len(queue) >= 4:
-            break
+
+    if scored:
+        scored.sort(key=lambda c: c.get("score", 0.0), reverse=True)
+        seen: set[tuple[str, str]] = set()
+        candidates: list[dict[str, Any]] = []
+        for c in scored:
+            key = _candidate_key(c)
+            if key in seen:
+                continue
+            seen.add(key)
+            candidates.append(c)
+
+        for cand in candidates[:3]:
+            if deadline - time.monotonic() <= 0.3:
+                break
+            try:
+                track = await _async_extract(cand, deadline)
+                chosen = cand
+                break
+            except Exception as exc:
+                log.warning("extract %s failed for %r: %s: %s", cand.get("source"), query, type(exc).__name__, str(exc)[:180])
+
+        if track and chosen:
+            known_titles = [norm(track.get("title", "")), norm(chosen.get("title", ""))]
+            known_titles = [t for t in known_titles if t]
+            for c in candidates:
+                if _candidate_key(c) == _candidate_key(chosen):
+                    continue
+                if c.get("score", 0.0) < 0.3:
+                    continue
+                duration = float(c.get("duration") or 0)
+                if duration and duration < 45:
+                    continue
+                title_norm = norm(c.get("title", ""))
+                if _is_similar_title(title_norm, known_titles):
+                    continue
+                known_titles.append(title_norm)
+                queue.append({k: c.get(k) for k in ("source", "url", "title", "channel", "duration", "score")})
+                if len(queue) >= 4:
+                    break
+
+    # Fallback: iTunes preview (stable direct mp3). Better than nothing when yt-dlp fails.
+    if track is None:
+        try:
+            itunes = await asyncio.wait_for(asyncio.to_thread(_itunes_search, query, 3), timeout=min(2.5, max(0.8, deadline - time.monotonic())))
+        except Exception as exc:
+            log.warning("itunes fallback failed for %r: %s", query, str(exc)[:180])
+            itunes = []
+        if itunes:
+            track = dict(itunes[0])
+            track["title"] = track.get("title") or query
+            queue = []
+            log.info("music resolved via itunes preview: query=%r -> %r", query, track.get("title"))
+
+    if track is None:
+        return None, []
 
     result = {"track": track, "queue": queue}
     _cache_set(f"track:{query}", result, TRACK_CACHE_TTL)
-    log.info(
-        "music resolved: query=%r -> %r [%s, score=%.2f, queue=%d]",
-        query, track.get("title"), track.get("source"), chosen.get("score", 0.0), len(queue),
-    )
+    log.info("music resolved: query=%r -> %r [%s, queue=%d]", query, track.get("title"), track.get("source"), len(queue))
     return dict(track), [dict(c) for c in queue]
+
 
 
 # ---------------------------------------------------------------------------
@@ -1044,7 +1048,7 @@ def _time_note(tz_name: str) -> str:
 
 
 async def ask_llm(messages: list[dict[str, str]]) -> tuple[Optional[str], Optional[str]]:
-    """Вернуть (текст ответа, код ошибки). Перебирает запасные модели, пока укладывается в бюджет."""
+    """Вызов LLM. Возвращает (ответ, код_ошибки)."""
     client = get_llm_client()
     models: list[str] = llm_models()
     started = time.monotonic()
@@ -1052,45 +1056,26 @@ async def ask_llm(messages: list[dict[str, str]]) -> tuple[Optional[str], Option
     if "openrouter.ai" in (LLM_BASE_URL or "").lower():
         extra_headers = {"HTTP-Referer": "https://y-alisalite2.onrender.com", "X-Title": "Serezha Skill"}
 
-    # Еслиключа нет — пробуем Pollinations прямым HTTP (бесплатно, из РФ)
+    # Если API-ключа нет — пробуем Pollinations (без ключа).
     if client is None:
         try:
-            # Используем поток для синхронного urllib, чтобы не блокировать event loop
-
             def pollinations_request():
                 url = "https://text.pollinations.ai/openai"
                 data = {
                     "model": DEFAULT_POLLINATIONS_MODEL,
                     "messages": messages,
                     "temperature": LLM_TEMPERATURE,
-                    "max_tokens": 180,
+                    "max_tokens": 220,
                 }
-                req_data = json.dumps(data).encode("utf-8")
-                for attempt in range(2):
-                    req = urllib.request.Request(
-                        url,
-                        data=req_data,
-                        headers={
-                            "Content-Type": "application/json",
-                            "Accept": "application/json",
-                            "User-Agent": "serezha-skill/1.0",
-                        },
-                        method="POST",
-                    )
-                    try:
-                        with urllib.request.urlopen(req, timeout=max(2.0, CHAT_BUDGET_SECONDS - 0.2)) as resp:
-                            body = json.loads(resp.read().decode("utf-8"))
-                        text = (body.get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
-                        if text:
-                            return text
-                    except Exception as e:
-                        err = str(e)[:200]
-                        log.warning("Pollinations attempt %s failed: %s", attempt + 1, err)
-                        if ("429" in err or "402" in err) and attempt == 0 and (time.monotonic() - started) < (CHAT_BUDGET_SECONDS - 1.2):
-                            time.sleep(1.0)
-                            continue
-                        return None
-                return None
+                req = urllib.request.Request(
+                    url,
+                    data=json.dumps(data).encode("utf-8"),
+                    headers={"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "serezha-skill/1.0"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=max(2.0, CHAT_BUDGET_SECONDS - 0.2)) as resp:
+                    body = json.loads(resp.read().decode("utf-8"))
+                return (body.get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
 
             content = await asyncio.to_thread(pollinations_request)
             if content:
@@ -1100,29 +1085,39 @@ async def ask_llm(messages: list[dict[str, str]]) -> tuple[Optional[str], Option
             log.warning("Pollinations fallback failed: %s", str(e)[:200])
             return None, "pollinations"
 
-    started = time.monotonic()
     last_error = "other"
+    # Keep context small for speed/stability.
+    base_messages = messages
+    if len(messages) > 7:
+        base_messages = [messages[0]] + messages[-6:]
+
     for model in models:
-        attempts = 2
-        for attempt in range(attempts):
+        remaining = CHAT_BUDGET_SECONDS - (time.monotonic() - started)
+        if remaining < 0.5:
+            return None, last_error or "timeout"
+
+        attempt_plan = [
+            (min(max(0.7, remaining - 0.15), 2.8), base_messages, 260),
+        ]
+        # If there is enough time, do one short retry.
+        if remaining > 2.2:
+            attempt_plan = [
+                (min(2.2, remaining - 0.9), base_messages, 260),
+                (min(1.2, max(0.6, CHAT_BUDGET_SECONDS - (time.monotonic() - started) - 0.2)), [base_messages[0], base_messages[-1]] if len(base_messages) > 2 else base_messages, 140),
+            ]
+
+        for idx, (per_attempt, attempt_messages, max_tokens) in enumerate(attempt_plan):
             remaining = CHAT_BUDGET_SECONDS - (time.monotonic() - started)
             if remaining < 0.45:
-                if last_error is None:
-                    last_error = "timeout"
-                return None, last_error
-            # На повторной попытке урезаем историю, чтобы ответ пришёл быстрее.
-            attempt_messages = messages
-            if attempt > 0 and len(messages) > 3:
-                attempt_messages = [messages[0]] + messages[-(min(2, len(messages) - 1)) :]
-            # Первая попытка: не ждём слишком долго, чтобы оставить время на ретрай.
-            per_attempt = min(max(0.5, remaining - 0.1), 2.6 if attempt == 0 else max(0.5, remaining - 0.1))
+                return None, last_error or "timeout"
+            per_attempt = min(per_attempt, max(0.45, remaining - 0.1))
             try:
                 resp = await asyncio.wait_for(
                     client.chat.completions.create(
                         model=model,
                         messages=attempt_messages,
                         temperature=LLM_TEMPERATURE,
-                        max_tokens=220,
+                        max_tokens=max_tokens,
                         extra_headers=extra_headers or None,
                     ),
                     timeout=per_attempt,
@@ -1131,39 +1126,25 @@ async def ask_llm(messages: list[dict[str, str]]) -> tuple[Optional[str], Option
                 if content:
                     return content, None
                 last_error = "empty"
-                log.warning("LLM model %s returned empty content (attempt %s)", model, attempt + 1)
+                log.warning("LLM model %s returned empty content (attempt %s)", model, idx + 1)
             except Exception as exc:
                 last_error = _classify_llm_error(exc)
                 log.warning(
                     "LLM request failed: model=%s attempt=%s error=%s (%s: %s)",
-                    model, attempt + 1, last_error, type(exc).__name__, str(exc)[:300],
+                    model, idx + 1, last_error, type(exc).__name__, str(exc)[:300],
                 )
                 if last_error in {"auth", "no_key", "privacy"}:
                     return None, last_error
                 # bad_model/rate_limit/credits -> try next model
                 if last_error in {"bad_model", "rate_limit", "credits"}:
                     break
-            # Повторяем только при таймауте/пустом ответе и если ещё есть время.
-            if last_error not in {"timeout", "empty"}:
+                # timeout/empty/other -> maybe retry inside this model if plan allows
+                if idx < len(attempt_plan) - 1 and (CHAT_BUDGET_SECONDS - (time.monotonic() - started)) > 0.6:
+                    continue
                 break
-            if attempt == attempts - 1 or (CHAT_BUDGET_SECONDS - (time.monotonic() - started)) < 0.7:
-                break
-    # Fallback: ???? ???????? ????????? ?? ???????, ??????? Pollinations (??? ?????).
-    if last_error not in {"auth", "privacy"} and (CHAT_BUDGET_SECONDS - (time.monotonic() - started)) > 0.8:
-        try:
-            def _pollinations_fallback():
-                url = "https://text.pollinations.ai/openai"
-                data = {"model": DEFAULT_POLLINATIONS_MODEL, "messages": messages, "temperature": LLM_TEMPERATURE, "max_tokens": 180}
-                req = urllib.request.Request(url, data=json.dumps(data).encode("utf-8"),
-                    headers={"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "serezha-skill/1.0"}, method="POST")
-                with urllib.request.urlopen(req, timeout=max(1.5, CHAT_BUDGET_SECONDS - (time.monotonic() - started) - 0.1)) as resp:
-                    body = json.loads(resp.read().decode("utf-8"))
-                return (body.get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
-            content = await asyncio.to_thread(_pollinations_fallback)
-            if content:
-                return content, None
-        except Exception as e:
-            log.warning("Pollinations last-resort failed: %s", str(e)[:200])
+
+    # Last resort ONLY when no real provider key is configured path failed above.
+    # (For configured Gemini/SambaNova we do not fall back to Pollinations: it returns 402 on Render.)
     return None, last_error
 
 
@@ -1520,114 +1501,6 @@ def _user_id_from(session: dict[str, Any]) -> str:
         return str(session["user_id"])
     return "anonymous"
 
-
-async def process_update(update: dict[str, Any]) -> dict[str, Any]:
-    request = update.get("request") if isinstance(update.get("request"), dict) else {}
-    session = update.get("session") if isinstance(update.get("session"), dict) else {}
-    meta = update.get("meta") if isinstance(update.get("meta"), dict) else {}
-
-    request_type = str(request.get("type") or "SimpleUtterance")
-    user_id = _user_id_from(session)
-    is_audio_event = request_type in AUDIO_EVENT_TYPES
-    state = get_state(user_id, new_session=bool(session.get("new")) and not is_audio_event)
-
-    if is_audio_event:
-        return await handle_audio_event(request_type, state)
-
-    original = str(request.get("original_utterance") or "").strip()
-    command = str(request.get("command") or "").strip()
-    original_norm = norm(original)
-    raw_text = command
-    text = norm(command)
-
-    # Проверочный запрос Яндекс Диалогов: original_utterance = "ping".
-    if original_norm == "ping" or text == "ping":
-        return make_response("pong")
-
-    # Пустой command — это запуск навыка без команды («Алиса, запусти навык …»)
-    # или пауза в диалоге. Саму фразу активации в LLM не отправляем.
-    if not text:
-        if session.get("new"):
-            return make_response(WELCOME_TEXT)
-        return make_response("Слушаю.")
-
-    # 1. Выход из навыка.
-    if text in _EXIT_EXACT:
-        if state.current is not None:
-            return handle_stop_music(state, end_session=True)
-        _clear_playback(state)
-        state.history.clear()
-        return make_response(GOODBYE_TEXT, end_session=True)
-
-    # 2. Остановка музыки.
-    if is_music_stop_command(text):
-        return handle_stop_music(state)
-
-    # 3. «Стоп»/«Хватит»: во время музыки останавливаем её и закрываем навык,
-    #    иначе просто выходим.
-    if text in _BARE_STOP:
-        if state.current is not None:
-            return handle_stop_music(state, end_session=True)
-        _clear_playback(state)
-        state.history.clear()
-        return make_response(GOODBYE_TEXT, end_session=True)
-
-    # 4. Следующий трек из очереди.
-    if text in _NEXT_EXACT:
-        if state.queue:
-            state.awaiting_music = False
-            return await handle_next_track(state)
-        if state.awaiting_music:
-            return make_response(MUSIC_ASK_TEXT)
-        return make_response(MUSIC_EMPTY_QUEUE_TEXT)
-
-    # 5. Если только что спросили «какую песню включить?» — ждём название.
-    if state.awaiting_music:
-        if text in _CANCEL_EXACT:
-            state.awaiting_music = False
-            return make_response("Хорошо.")
-        query = parse_music_command(text)
-        if query is None:
-            query = strip_music_filler(text)
-        return await handle_music_query(state, query)
-
-    # 6. Новая музыкальная команда.
-    music_query = parse_music_command(text)
-    if music_query is not None:
-        return await handle_music_query(state, music_query)
-
-    # 7. Обычный разговор с LLM.
-    tz_name = str(meta.get("timezone") or "")
-    return await handle_chat(state, raw_text, tz_name)
-
-
-# ---------------------------------------------------------------------------
-# FastAPI + необязательная страница Gradio
-# ---------------------------------------------------------------------------
-
-
-async def _lifespan(app_obj: FastAPI):
-    log.info(
-        "Serezha skill started | base_url=%s models=%s reasoning=%s youtube=%s auto_next=%s secret=%s ui=%s",
-        LLM_BASE_URL, ",".join(llm_models()) or "-", LLM_REASONING_EFFORT or "-",
-        ENABLE_YOUTUBE, AUTO_NEXT, bool(WEBHOOK_SECRET), ENABLE_UI,
-    )
-    yield
-    global _llm_client
-    if _llm_client is not None:
-        try:
-            await _llm_client.close()
-        except Exception:
-            pass
-        _llm_client = None
-
-
-api = FastAPI(title="Serezha Alice Skill", version=APP_VERSION, lifespan=_lifespan)
-
-
-@api.get("/health")
-async def health() -> dict[str, Any]:
-    return {"status": "ok", "service": "serezha-skill", "version": APP_VERSION}
 
 async def process_update(update: dict[str, Any]) -> dict[str, Any]:
     request = update.get("request") if isinstance(update.get("request"), dict) else {}
