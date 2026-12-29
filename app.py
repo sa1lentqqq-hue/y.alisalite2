@@ -1138,6 +1138,22 @@ async def ask_llm(messages: list[dict[str, str]]) -> tuple[Optional[str], Option
                 break
             if attempt == attempts - 1 or (CHAT_BUDGET_SECONDS - (time.monotonic() - started)) < 0.7:
                 break
+    # Fallback: ???? ???????? ????????? ?? ???????, ??????? Pollinations (??? ?????).
+    if last_error not in {"auth", "privacy"} and (CHAT_BUDGET_SECONDS - (time.monotonic() - started)) > 0.8:
+        try:
+            def _pollinations_fallback():
+                url = "https://text.pollinations.ai/openai"
+                data = {"model": DEFAULT_POLLINATIONS_MODEL, "messages": messages, "temperature": LLM_TEMPERATURE, "max_tokens": 180}
+                req = urllib.request.Request(url, data=json.dumps(data).encode("utf-8"),
+                    headers={"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "serezha-skill/1.0"}, method="POST")
+                with urllib.request.urlopen(req, timeout=max(1.5, CHAT_BUDGET_SECONDS - (time.monotonic() - started) - 0.1)) as resp:
+                    body = json.loads(resp.read().decode("utf-8"))
+                return (body.get("choices", [{}])[0].get("message", {}).get("content") or "").strip()
+            content = await asyncio.to_thread(_pollinations_fallback)
+            if content:
+                return content, None
+        except Exception as e:
+            log.warning("Pollinations last-resort failed: %s", str(e)[:200])
     return None, last_error
 
 
