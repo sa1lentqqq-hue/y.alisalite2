@@ -146,9 +146,15 @@ def llm_models() -> list[str]:
         name = raw.strip()
         if name and name not in models:
             models.append(name)
+    base = (LLM_BASE_URL or "").lower()
     # Auto-fallback Gemini models when quota/rate limit is hit on primary.
-    if "generativelanguage.googleapis.com" in (LLM_BASE_URL or ""):
+    if "generativelanguage.googleapis.com" in base:
         for name in ["gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]:
+            if name not in models:
+                models.append(name)
+    # Auto-fallback SambaNova models (model names change often).
+    if "sambanova.ai" in base:
+        for name in ["gpt-oss-120b", "GLM-5.3", "MiniMax-M3.1-Flash", "gemma-4-31B-it"]:
             if name not in models:
                 models.append(name)
     return models
@@ -996,6 +1002,8 @@ def _classify_llm_error(exc: BaseException) -> str:
     if "data policy" in message or "no endpoints found" in message:
         return "privacy"
     if isinstance(exc, openai.NotFoundError):
+        return "bad_model"
+    if status == 410 or "not available on sambanova" in message or "deprecation" in message:
         return "bad_model"
     if status in (400, 404, 422) and any(
         marker in message
