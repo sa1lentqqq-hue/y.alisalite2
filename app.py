@@ -1188,20 +1188,15 @@ def build_play_directive(
         metadata["art"] = {"url": track["art"]}
     return {
         "type": "AudioPlayer.Play",
-        "audio_player": {
-            "play_behavior": play_behavior,
-            "item": {"stream": stream, "metadata": metadata},
+        "play_behavior": play_behavior,
+        "audio_item": {
+            "stream": stream,
+            "metadata": metadata,
         },
     }
 
 
 def build_stop_directive(track: Optional[dict[str, Any]] = None) -> dict[str, Any]:
-    url = (track or {}).get("url") or "https://example.com/"
-    token = (track or {}).get("token") or "stop"
-    item: dict[str, Any] = {"stream": {"url": url, "offset_ms": 0, "token": token}}
-    title = clean_meta((track or {}).get("title"), 110)
-    if title:
-        item["metadata"] = {"title": title}
     return {"type": "AudioPlayer.Stop"}
 
 
