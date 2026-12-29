@@ -221,7 +221,7 @@ AUDIO_EVENT_TYPES = {
 # ---------------------------------------------------------------------------
 
 
-DEFAULT_CITY = (os.getenv("DEFAULT_CITY", "????????") or "????????").strip()
+DEFAULT_CITY = (os.getenv("DEFAULT_CITY", "Бобруйск") or "Бобруйск").strip()
 STATE_FILE = (os.getenv("STATE_FILE", "/tmp/serezha_state.json") or "").strip()
 
 
@@ -829,7 +829,6 @@ def _fetch_news_answer(text: str) -> Optional[str]:
                     xml = resp.read().decode("utf-8", "ignore")
             except Exception:
                 continue
-            # very small RSS parser
             for block in re.findall(r"<item\b[\s\S]*?</item>", xml, flags=re.IGNORECASE)[:20]:
                 title = re.search(r"<title>([\s\S]*?)</title>", block, flags=re.IGNORECASE)
                 if not title:
@@ -847,19 +846,16 @@ def _fetch_news_answer(text: str) -> Optional[str]:
             if len(items) >= 3:
                 break
         if not items and city:
-            return f"?????? ?????????? ?????? ??? {city} ?????? ?? ?????. ???? ??????? ????? ??????? ???????? ??? ????."
+            return f"Свежих заголовков именно про {city} быстро не нашёл. Могу сказать общие новости."
         if not items:
-            return "?? ??????? ?????? ???????? ???????. ???????? ???? ?????."
-        prefix = f"??????? ???????{(' ?? ' + city) if city else ''}: "
+            return "Не удалось быстро получить новости. Попробуй чуть позже."
+        prefix = f"Главные новости{(' по ' + city) if city else ''}: "
         return prefix + ". ".join(items[:3]) + "."
     except Exception as e:
         log.warning("News fetch failed: %s", str(e)[:200])
-        return "?? ?????????? ???????? ??????? ??????."
+        return "Не получилось получить новости сейчас."
 
 
-# ---------------------------------------------------------------------------
-# Weather (Open-Meteo, free)
-# ---------------------------------------------------------------------------
 
 WEATHER_HEADERS = {"User-Agent": "SerezhaSkill/1.0 (weather)"}
 
@@ -868,19 +864,21 @@ def _http_get_json(url: str, timeout: float = 2.5) -> dict[str, Any]:
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8", "ignore"))
 
+
 def _weather_city_from_text(text: str) -> Optional[str]:
     q = str(text or "").strip()
     low = q.lower()
+    if "бобруй" in low:
+        return "Бобруйск"
     m = re.search(r"\b(?:в|во|для|по)\s+([a-zа-яё\-\s]{2,40}?)(?:\s+сейчас|\s+сегодня|\s+завтра|\?|$)", low, flags=re.IGNORECASE)
     if m:
         city = m.group(1).strip(" .,!?:;")
         city = re.sub(r"\s+", " ", city)
-        bad = {"городе", "город", "улице", "доме", "районе", "области", "сейчас", "сегодня", "завтра", "мне", "тебя"}
+        bad = {"городе", "город", "улице", "доме", "районе", "области", "сейчас", "сегодня", "завтра", "мне", "тебя", "мире", "стране"}
         if city and city not in bad and len(city) <= 40:
             return city
-    if "бобруй" in low:
-        return "Бобруйск"
     return None
+
 
 def _is_weather_request(text: str) -> bool:
     t = norm(text)
@@ -891,27 +889,26 @@ def _fetch_weather_answer(text: str) -> Optional[str]:
         return None
     city = _weather_city_from_text(text)
     if not city:
-        # Ask to clarify city if user just says "????? ??????"
-        if "?????" in norm(text):
-            city = DEFAULT_CITY or "????????"
+        if "погод" in norm(text):
+            city = DEFAULT_CITY or "Бобруйск"
         else:
             return None
-    want_tomorrow = "??????" in norm(text)
+    want_tomorrow = "завтра" in norm(text)
     try:
         geo_url = "https://geocoding-api.open-meteo.com/v1/search?name=" + urllib.parse.quote(city) + "&count=1&language=ru&format=json"
         geo = _http_get_json(geo_url, timeout=2.3)
         results = geo.get("results") or []
         if not results:
-            return f"?? ????? ????? {city}. ????? ????? ??????."
+            return f"Не нашёл город {city}. Скажи город точнее."
         g = results[0]
         lat = g.get("latitude"); lon = g.get("longitude")
         name = g.get("name") or city
         country = g.get("country") or ""
         desc_map = {
-            0:"????",1:"? ???????? ????",2:"?????????? ??????????",3:"????????",
-            45:"?????",48:"?????",51:"????????? ?????",53:"????????? ?????",55:"????????? ?????",
-            61:"????????? ?????",63:"?????",65:"??????? ?????",71:"????????? ????",73:"????",75:"??????? ????",
-            80:"??????",81:"??????",82:"??????? ??????",95:"?????",96:"????? ? ??????",99:"????? ? ??????"
+            0:"ясно",1:"в основном ясно",2:"переменная облачность",3:"пасмурно",
+            45:"туман",48:"туман",51:"моросящий дождь",53:"моросящий дождь",55:"моросящий дождь",
+            61:"небольшой дождь",63:"дождь",65:"сильный дождь",71:"небольшой снег",73:"снег",75:"сильный снег",
+            80:"ливень",81:"ливень",82:"сильный ливень",95:"гроза",96:"гроза с градом",99:"гроза с градом"
         }
         place = name + (f", {country}" if country else "")
         if want_tomorrow:
@@ -927,14 +924,14 @@ def _fetch_weather_answer(text: str) -> Optional[str]:
             code = int((daily.get("weather_code") or [0])[i] or 0)
             rain = (daily.get("precipitation_probability_max") or [None])[i]
             wind = (daily.get("wind_speed_10m_max") or [None])[i]
-            desc = desc_map.get(code, "?????? ????????")
-            parts = [f"?????? ? {place} {desc}."]
+            desc = desc_map.get(code, "погода меняется")
+            parts = [f"Завтра в {place} {desc}."]
             if tmin is not None and tmax is not None:
-                parts.append(f"??????????? ?? {round(float(tmin))} ?? {round(float(tmax))} ????????.")
+                parts.append(f"Температура от {round(float(tmin))} до {round(float(tmax))} градусов.")
             if rain is not None:
-                parts.append(f"??????????? ??????? {round(float(rain))} ?????????.")
+                parts.append(f"Вероятность осадков {round(float(rain))} процентов.")
             if wind is not None:
-                parts.append(f"????? ?? {round(float(wind))} ?????? ? ???????.")
+                parts.append(f"Ветер до {round(float(wind))} метров в секунду.")
             return " ".join(parts)
 
         wurl = (
@@ -947,20 +944,18 @@ def _fetch_weather_answer(text: str) -> Optional[str]:
         feels = cur.get("apparent_temperature")
         wind = cur.get("wind_speed_10m")
         code = int(cur.get("weather_code") or 0)
-        desc = desc_map.get(code, "?????? ????????")
-        parts = [f"?????? ? {place} {desc}."]
+        desc = desc_map.get(code, "погода меняется")
+        parts = [f"Сейчас в {place} {desc}."]
         if temp is not None:
-            t = round(float(temp))
-            parts.append(f"??????????? {t} ????????.")
+            parts.append(f"Температура {round(float(temp))} градусов.")
         if feels is not None:
-            f = round(float(feels))
-            parts.append(f"????????? ??? {f}.")
+            parts.append(f"Ощущается как {round(float(feels))}.")
         if wind is not None:
-            parts.append(f"????? {round(float(wind))} ?????? ? ???????.")
+            parts.append(f"Ветер {round(float(wind))} метров в секунду.")
         return " ".join(parts)
     except Exception as e:
         log.warning("Weather fetch failed: %s", str(e)[:200])
-        return "?? ?????????? ?????? ?????? ??????. ???????? ??? ??? ???? ?????."
+        return "Не получилось узнать погоду сейчас. Попробуй ещё раз чуть позже."
 
 def get_llm_client() -> Optional[openai.AsyncOpenAI]:
     global _llm_client
@@ -1650,13 +1645,13 @@ async def process_update(update: dict[str, Any]) -> dict[str, Any]:
         if cur and cur.get("title"):
             title = str(cur.get("title"))
             artist = str(cur.get("sub_title") or "")
-            msg = f"?????? ?????? {artist + ' ? ' if artist else ''}{title}."
+            msg = f"Сейчас играет {artist + ' — ' if artist else ''}{title}."
             return make_response(msg)
         if state.last_query:
-            return make_response(f"?????? ?????? ?? ??????, ?? ????????? ?????? ???: {state.last_query}.")
-        return make_response("?????? ?????? ?? ??????. ?????? ????, ? ? ??????.")
+            return make_response(f"Сейчас музыка не играет, но последний запрос был: {state.last_query}.")
+        return make_response("Сейчас ничего не играет. Назови трек, и я включу.")
 
-    if text in {"????????", "?????????", "???????? ??????", "???????? ?????"} and state.current and state.current.get("url"):
+    if text in {"продолжи", "продолжай", "продолжи музыку", "продолжи песню"} and state.current and state.current.get("url"):
         track = state.current
         token = _new_token()
         state.current = {**track, "token": token}
