@@ -802,19 +802,21 @@ NEWS_FEEDS = [
 
 def _is_news_request(text: str) -> bool:
     t = norm(text)
-    return any(w in t for w in ["??????", "??? ??????", "??? ??????????", "?????", "?????????? ?"])
+    return any(w in t for w in ["новост", "что нового", "что происходит", "сводк", "происходит в"])
+
 
 def _news_city_from_text(text: str) -> Optional[str]:
     low = str(text or "").lower()
-    m = re.search(r"\b(?:?|??|??)\s+([a-z?-??\-\s]{2,30}?)(?:\s+??????|\s+???????|\?|$)", low)
+    m = re.search(r"\b(?:в|во|по)\s+([a-zа-яё\-\s]{2,30}?)(?:\s+сейчас|\s+сегодня|\?|$)", low)
     if m:
         city = re.sub(r"\s+", " ", m.group(1).strip(" .,!?:;"))
-        bad = {"????","??????","??????","????????","??????","????????","???????"}
+        bad = {"мире","стране","городе","беларуси","россии","новостях","новости"}
         if city and city not in bad:
             return city
-    if "??????" in low:
-        return "????????"
+    if "бобруй" in low:
+        return "Бобруйск"
     return None
+
 
 def _fetch_news_answer(text: str) -> Optional[str]:
     if not _is_news_request(text):
@@ -1126,10 +1128,10 @@ async def ask_llm(messages: list[dict[str, str]]) -> tuple[Optional[str], Option
                     "LLM request failed: model=%s attempt=%s error=%s (%s: %s)",
                     model, attempt + 1, last_error, type(exc).__name__, str(exc)[:300],
                 )
-                if last_error in {"auth", "no_key", "privacy", "bad_model"}:
+                if last_error in {"auth", "no_key", "privacy"}:
                     return None, last_error
-                # rate_limit/credits -> try next model
-                if last_error in {"rate_limit", "credits"}:
+                # bad_model/rate_limit/credits -> try next model
+                if last_error in {"bad_model", "rate_limit", "credits"}:
                     break
             # Повторяем только при таймауте/пустом ответе и если ещё есть время.
             if last_error not in {"timeout", "empty"}:
