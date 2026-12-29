@@ -1040,12 +1040,14 @@ async def ask_llm(messages: list[dict[str, str]]) -> tuple[Optional[str], Option
     client = get_llm_client()
     models: list[str] = llm_models()
     started = time.monotonic()
+    extra_headers: dict[str, str] = {}
+    if "openrouter.ai" in (LLM_BASE_URL or "").lower():
+        extra_headers = {"HTTP-Referer": "https://y-alisalite2.onrender.com", "X-Title": "Serezha Skill"}
 
     # Еслиключа нет — пробуем Pollinations прямым HTTP (бесплатно, из РФ)
     if client is None:
         try:
             # Используем поток для синхронного urllib, чтобы не блокировать event loop
-            import urllib.request, json
 
             def pollinations_request():
                 url = "https://text.pollinations.ai/openai"
