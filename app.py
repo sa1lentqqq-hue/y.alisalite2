@@ -1489,6 +1489,123 @@ async def handle_chat(state: UserState, user_text: str, tz_name: str) -> dict[st
     return make_response(answer)
 
 
+def _user_id_from(session: dict[str, Any]) -> str:
+    user = session.get("user") if isinstance(session, dict) else None
+    if isinstance(user, dict) and user.get("user_id"):
+        return str(user["user_id"])
+    if isinstance(session, dict) and session.get("user_id"):
+        return str(session["user_id"])
+    return "anonymous"
+
+
+async def process_update(update: dict[str, Any]) -> dict[str, Any]:
+    request = update.get("request") if isinstance(update.get("request"), dict) else {}
+    session = update.get("session") if isinstance(update.get("session"), dict) else {}
+    meta = update.get("meta") if isinstance(update.get("meta"), dict) else {}
+
+    request_type = str(request.get("type") or "SimpleUtterance")
+    user_id = _user_id_from(session)
+    is_audio_event = request_type in AUDIO_EVENT_TYPES
+    state = get_state(user_id, new_session=bool(session.get("new")) and not is_audio_event)
+
+    if is_audio_event:
+        return await handle_audio_event(request_type, state)
+
+    original = str(request.get("original_utterance") or "").strip()
+    command = str(request.get("command") or "").strip()
+    original_norm = norm(original)
+    raw_text = command
+    text = norm(command)
+
+    # Проверочный запрос Яндекс Диалогов: original_utterance = "ping".
+    if original_norm == "ping" or text == "ping":
+        return make_response("pong")
+
+    # Пустой command — это запуск навыка без команды («Алиса, запусти навык …»)
+    # или пауза в диалоге. Саму фразу активации в LLM не отправляем.
+    if not text:
+        if session.get("new"):
+            return make_response(WELCOME_TEXT)
+        return make_response("Слушаю.")
+
+    # 1. Выход из навыка.
+    if text in _EXIT_EXACT:
+        if state.current is not None:
+            return handle_stop_music(state, end_session=True)
+        _clear_playback(state)
+        state.history.clear()
+        return make_response(GOODBYE_TEXT, end_session=True)
+
+    # 2. Остановка музыки.
+    if is_music_stop_command(text):
+        return handle_stop_music(state)
+
+    # 3. «Стоп»/«Хватит»: во время музыки останавливаем её и закрываем навык,
+    #    иначе просто выходим.
+    if text in _BARE_STOP:
+        if state.current is not None:
+            return handle_stop_music(state, end_session=True)
+        _clear_playback(state)
+        state.history.clear()
+        return make_response(GOODBYE_TEXT, end_session=True)
+
+    # 4. Следующий трек из очереди.
+    if text in _NEXT_EXACT:
+        if state.queue:
+            state.awaiting_music = False
+            return await handle_next_track(state)
+        if state.awaiting_music:
+            return make_response(MUSIC_ASK_TEXT)
+        return make_response(MUSIC_EMPTY_QUEUE_TEXT)
+
+    # 5. Если только что спросили «какую песню включить?» — ждём название.
+    if state.awaiting_music:
+        if text in _CANCEL_EXACT:
+            state.awaiting_music = False
+            return make_response("Хорошо.")
+        query = parse_music_command(text)
+        if query is None:
+            query = strip_music_filler(text)
+        return await handle_music_query(state, query)
+
+    # 6. Новая музыкальная команда.
+    music_query = parse_music_command(text)
+    if music_query is not None:
+        return await handle_music_query(state, music_query)
+
+    # 7. Обычный разговор с LLM.
+    tz_name = str(meta.get("timezone") or "")
+    return await handle_chat(state, raw_text, tz_name)
+
+
+# ---------------------------------------------------------------------------
+# FastAPI + необязательная страница Gradio
+# ---------------------------------------------------------------------------
+
+
+async def _lifespan(app_obj: FastAPI):
+    log.info(
+        "Serezha skill started | base_url=%s models=%s reasoning=%s youtube=%s auto_next=%s secret=%s ui=%s",
+        LLM_BASE_URL, ",".join(llm_models()) or "-", LLM_REASONING_EFFORT or "-",
+        ENABLE_YOUTUBE, AUTO_NEXT, bool(WEBHOOK_SECRET), ENABLE_UI,
+    )
+    yield
+    global _llm_client
+    if _llm_client is not None:
+        try:
+            await _llm_client.close()
+        except Exception:
+            pass
+        _llm_client = None
+
+
+api = FastAPI(title="Serezha Alice Skill", version=APP_VERSION, lifespan=_lifespan)
+
+
+@api.get("/health")
+async def health() -> dict[str, Any]:
+    return {"status": "ok", "service": "serezha-skill", "version": APP_VERSION}
+
 async def process_update(update: dict[str, Any]) -> dict[str, Any]:
     request = update.get("request") if isinstance(update.get("request"), dict) else {}
     session = update.get("session") if isinstance(update.get("session"), dict) else {}
