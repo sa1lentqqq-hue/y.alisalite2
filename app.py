@@ -241,6 +241,7 @@ class UserState:
     enqueued: bool = False  # ??? ????????? ????????? ???? ? ??????? ?? ??????? ?????
     city: str = ""
     favorite_music: str = ""
+    notes: list[str] = field(default_factory=list)
     updated_at: float = field(default_factory=time.time)
 
 SESSIONS: dict[str, UserState] = {}
@@ -268,6 +269,7 @@ def _load_state_file() -> None:
                 last_query=item.get("last_query") or None,
                 city=str(item.get("city") or ""),
                 favorite_music=str(item.get("favorite_music") or ""),
+                notes=[str(x)[:200] for x in (item.get("notes") or []) if str(x).strip()][:20],
                 updated_at=float(item.get("updated_at") or time.time()),
             )
             SESSIONS[str(uid)] = st
@@ -293,6 +295,7 @@ def _save_state_file(force: bool = False) -> None:
                 "last_query": st.last_query,
                 "city": st.city,
                 "favorite_music": st.favorite_music,
+                "notes": st.notes[:20],
                 "updated_at": st.updated_at,
             }
         tmp = STATE_FILE + ".tmp"
@@ -1600,6 +1603,36 @@ async def process_update(update: dict[str, Any]) -> dict[str, Any]:
         return await handle_music_query(state, query)
 
     # 6. Новая музыкальная команда.
+    # Notes / reminders (simple, stored in session state)
+    low_raw = str(command or original or "").strip()
+    low = norm(low_raw)
+
+    if low in {"мои заметки", "заметки", "прочитай заметки", "что в заметках", "какие заметки", "список заметок"}:
+        if not state.notes:
+            return make_response("Заметок пока нет. Скажи: запомни, и текст заметки.")
+        notes = "; ".join(f"{i+1}. {n}" for i, n in enumerate(state.notes[-5:]))
+        return make_response(f"Твои заметки: {notes}")
+
+    if low in {"удали заметки", "очисти заметки", "удали все заметки", "очисти все заметки"}:
+        state.notes = []
+        return make_response("Заметки удалил.")
+
+    mnote = None
+    for pref in ["запомни что ", "запомни, что ", "запомни ", "заметка ", "добавь заметку ", "добавь в заметки "]:
+        if low.startswith(pref):
+            mnote = low_raw[len(pref):].strip(" :,-")
+            break
+    if mnote:
+        if len(mnote) < 2:
+            return make_response("Что именно запомнить?")
+        state.notes.append(mnote[:200])
+        state.notes = state.notes[-20:]
+        return make_response(f"Запомнил: {mnote[:180]}")
+
+    if low.startswith("напомни") or low.startswith("поставь таймер") or low.startswith("таймер на"):
+        return make_response("Таймер и напоминания лучше ставить самой Алисе: скажи «Алиса, поставь таймер на 5 минут» или «Алиса, напомни завтра в 9». А я могу сохранить заметку — скажи «запомни ...».")
+
+    # 6. Обычный музыкальный запрос.
     music_query = parse_music_command(text)
     if music_query is not None:
         return await handle_music_query(state, music_query)
