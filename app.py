@@ -218,20 +218,80 @@ AUDIO_EVENT_TYPES = {
 # ---------------------------------------------------------------------------
 
 
+DEFAULT_CITY = (os.getenv("DEFAULT_CITY", "????????") or "????????").strip()
+STATE_FILE = (os.getenv("STATE_FILE", "/tmp/serezha_state.json") or "").strip()
+
+
 @dataclass
 class UserState:
     history: list[dict[str, str]] = field(default_factory=list)
     awaiting_music: bool = False
-    current: Optional[dict[str, Any]] = None  # трек, который играет (с token)
-    queue: list[dict[str, Any]] = field(default_factory=list)  # ещё не разрешённые кандидаты
+    current: Optional[dict[str, Any]] = None  # ????, ??????? ?????? (? token)
+    queue: list[dict[str, Any]] = field(default_factory=list)  # ??? ?? ??????????? ?????????
     last_query: Optional[str] = None
-    enqueued: bool = False  # уже поставили следующий трек в очередь на стороне Алисы
+    enqueued: bool = False  # ??? ????????? ????????? ???? ? ??????? ?? ??????? ?????
+    city: str = ""
+    favorite_music: str = ""
     updated_at: float = field(default_factory=time.time)
 
-
 SESSIONS: dict[str, UserState] = {}
+_STATE_LOADED = False
 _CACHE: dict[str, tuple[float, Any]] = {}
 _last_cleanup = 0.0
+_last_state_save = 0.0
+
+
+def _load_state_file() -> None:
+    if not STATE_FILE:
+        return
+    try:
+        if not os.path.exists(STATE_FILE):
+            return
+        raw = json.loads(open(STATE_FILE, "r", encoding="utf-8").read())
+        if not isinstance(raw, dict):
+            return
+        for uid, item in (raw.get("sessions") or {}).items():
+            if not isinstance(item, dict):
+                continue
+            st = UserState(
+                history=[m for m in (item.get("history") or []) if isinstance(m, dict)][-MAX_HISTORY_MESSAGES:],
+                awaiting_music=bool(item.get("awaiting_music")),
+                last_query=item.get("last_query") or None,
+                city=str(item.get("city") or ""),
+                favorite_music=str(item.get("favorite_music") or ""),
+                updated_at=float(item.get("updated_at") or time.time()),
+            )
+            SESSIONS[str(uid)] = st
+        log.info("state loaded: %d sessions", len(SESSIONS))
+    except Exception as e:
+        log.warning("state load failed: %s", str(e)[:200])
+
+
+def _save_state_file(force: bool = False) -> None:
+    global _last_state_save
+    if not STATE_FILE:
+        return
+    now = time.time()
+    if not force and (now - _last_state_save) < 60:
+        return
+    _last_state_save = now
+    try:
+        data = {"sessions": {}}
+        for uid, st in list(SESSIONS.items())[-MAX_SESSIONS:]:
+            data["sessions"][uid] = {
+                "history": st.history[-MAX_HISTORY_MESSAGES:],
+                "awaiting_music": st.awaiting_music,
+                "last_query": st.last_query,
+                "city": st.city,
+                "favorite_music": st.favorite_music,
+                "updated_at": st.updated_at,
+            }
+        tmp = STATE_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, STATE_FILE)
+    except Exception as e:
+        log.warning("state save failed: %s", str(e)[:200])
 
 
 def _cleanup(now: float) -> None:
@@ -248,6 +308,10 @@ def _cleanup(now: float) -> None:
 
 
 def get_state(user_id: str, new_session: bool = False) -> UserState:
+    global _STATE_LOADED
+    if not _STATE_LOADED:
+        _STATE_LOADED = True
+        _load_state_file()
     now = time.time()
     _cleanup(now)
     state = SESSIONS.get(user_id)
@@ -259,6 +323,7 @@ def get_state(user_id: str, new_session: bool = False) -> UserState:
         # Серёжа помнил разговор, а «дальше» работало и после паузы.
         state.awaiting_music = False
     state.updated_at = now
+    _save_state_file()
     return state
 
 
@@ -825,7 +890,7 @@ def _fetch_weather_answer(text: str) -> Optional[str]:
     if not city:
         # Ask to clarify city if user just says "????? ??????"
         if "?????" in norm(text):
-            city = "????????"  # ?????? ??? ????????? ??????
+            city = DEFAULT_CITY or "????????"
         else:
             return None
     want_tomorrow = "??????" in norm(text)
